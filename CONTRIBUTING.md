@@ -1,5 +1,7 @@
 # Contributing
 
+> **This repository is archived.** It no longer accepts issues, pull requests or security reports, and no fixes will be released. You are welcome to fork it; see [ARCHIVE.md](ARCHIVE.md).
+
 Thanks for helping. Please open an issue or start a discussion before you build
 changes that touch the workflow, public interfaces, data retention, or
 third-party integrations — it is much easier to agree on an approach first.

@@ -1,5 +1,7 @@
 # Showtape alpha: known issues
 
+> Written for alpha testers before the repository was archived. The limitations below still apply; no fixes will follow.
+
 Thanks for testing Showtape. This page lists what we already know is rough or
 unfinished, what you can do about it, and how to tell us about anything else.
 

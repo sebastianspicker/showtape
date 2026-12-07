@@ -1,5 +1,7 @@
 # Showtape
 
+> **Archived proof of concept.** This repository is no longer maintained and is provided "as is", without warranty or support. This project shows that a reviewed setlist.fm setlist can be turned into an Apple Music playlist with open-source software, instead of a paid playlist-transfer service. **Alternatives:** [Setlistify](https://apps.apple.com/us/app/setlistify/id1051356770), [Soundiiz](https://soundiiz.com/tutorial/setlist-to-apple-music), [SongShift](https://apps.apple.com/app/songshift/id1097974566). See [Alternatives](#alternatives).
+
 **Turn one concert setlist into an ordered Apple Music playlist — with every match in your hands.**
 
 [![CI](https://github.com/sebastianspicker/showtape/actions/workflows/ci.yml/badge.svg)](https://github.com/sebastianspicker/showtape/actions/workflows/ci.yml)
@@ -15,13 +17,13 @@ treated as certain.
 <details>
 <summary>Status and limitations</summary>
 
-Showtape is an independent experimental project for reviewing
-concert-setlist matches before creating an Apple Music playlist. Developed
-independently alongside my main professional work. This early alpha
-(`0.3.0-alpha.1`) is a work in progress and a starting point for adaptation;
-interfaces and configuration may change. Its static demo uses fictional
-data, while local checks do not verify live Apple authorization or playlist
-writes.
+**Project status: archived proof of concept.** This project shows that a
+reviewed setlist.fm setlist can be turned into an Apple Music playlist with
+open-source software, instead of a paid playlist-transfer service. It is no
+longer maintained and is provided "as is". Review and test it before reuse;
+you are responsible for adapting it to your needs. Its static demo uses
+fictional data, and local checks do not verify live Apple authorization or
+playlist writes.
 
 **Disclaimer.** Suggested matches need your review and do not establish
 recording identity or music rights. You are responsible for account access,
@@ -201,6 +203,16 @@ the build pipeline, lives in [architecture and runtime flows](docs/architecture.
 
 The automated checks do not prove a complete browser journey, live setlist.fm
 access, Apple authorization, playlist writes, or a deployed environment.
+
+## Alternatives
+
+These maintained projects cover similar ground.
+
+| Project | What it is | Type | Link |
+|---|---|---|---|
+| Setlistify | setlist.fm setlists to Spotify or Apple Music playlists | free app | [apps.apple.com](https://apps.apple.com/us/app/setlistify/id1051356770) |
+| Soundiiz | Web playlist converter with a setlist.fm to Apple Music guide | commercial (free tier) | [soundiiz.com](https://soundiiz.com/tutorial/setlist-to-apple-music) |
+| SongShift | Playlist transfer between streaming services | commercial | [apps.apple.com](https://apps.apple.com/app/songshift/id1097974566) |
 
 ## License
 

@@ -3,6 +3,10 @@
 This file records user-visible and maintainer-relevant changes. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Archived, 2026-12-07
+
+Archived. The repository is no longer maintained; see ARCHIVE.md.
+
 ## Unreleased
 
 Current root-package version: `0.3.0-alpha.1`, untagged and unpublished.
