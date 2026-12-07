@@ -13,8 +13,6 @@ Current root-package version: `0.3.0-alpha.1`, untagged and unpublished.
 
 ### Added
 
-- `ALPHA_KNOWN_ISSUES.md`: known rough edges, workarounds, and what to include
-  in a bug report.
 - Public `/privacy` and `/terms` routes backed by maintained root documents.
 - Showtape product metadata, web manifest icons, and browser mark.
 - Visible setlist.fm source attribution using the validated response URL or the
