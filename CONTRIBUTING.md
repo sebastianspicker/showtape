@@ -51,9 +51,6 @@ corepack pnpm@9.15.3 demo:check
 `demo:check` builds and validates a temporary static artifact. Use `demo:build`
 only when you need an ignored `dist/pages` artifact locally.
 
-For UI changes, inspect keyboard operation, focus movement, loading, empty,
-error, and terminal states at both narrow and desktop widths.
-
 ## Screenshots
 
 `docs/screenshots` holds the workflow stills used by the README. They are generated, not hand-edited — regenerate them with:
