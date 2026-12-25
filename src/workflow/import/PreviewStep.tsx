@@ -1,7 +1,7 @@
 'use client';
 
 import type { RefObject } from 'react';
-import { flattenSetlistToEntries, type Setlist } from '@/domain/setlist';
+import { flattenSetlistToEntries, formatEventDate, type Setlist } from '@/domain/setlist';
 import { Button } from '@/ui/Button';
 import { StepHeader } from '@/workflow/journey';
 import { SetlistPreview } from './SetlistPreview';
@@ -23,7 +23,7 @@ export function PreviewStep({
   const songCount = flattenSetlistToEntries(setlist).length;
   const context = [
     setlist.venue,
-    setlist.eventDate,
+    formatEventDate(setlist.eventDate),
     `${songCount} ${songCount === 1 ? 'song' : 'songs'}`,
   ].filter((part): part is string => Boolean(part));
 

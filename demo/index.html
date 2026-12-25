@@ -21,11 +21,37 @@
     <p class="demo-notice" role="status">
       Demo data · Runs entirely in this browser · No external requests
     </p>
-    <div class="backstage-sheet">
+    <div class="setlist-sheet">
       <header class="site-header">
         <a class="product-link" href="./" aria-label="Showtape demo home">
-          <span>Showtape</span>
-          <span class="product-descriptor">Setlist to Apple Music</span>
+          <svg class="wordmark" viewBox="0 0 269 62" aria-hidden="true" focusable="false">
+            <path
+              class="wordmark__tape"
+              d="M2 1L266 0L268 9L265 17L269 27L266 38L268 48L267 61L3 62L0 51L4 42L1 32L3 21L0 11Z"
+            />
+            <g class="wordmark__letters" transform="translate(15 11)">
+              <path
+                transform="translate(0 0)"
+                d="M23 11.5V8.5L18.5 4H8.5L4 8.5V15L8.5 19.4L18.6 21.4L23 25.6V32L18.4 36.4H8.4L3.6 31.8V28.4"
+              />
+              <path transform="translate(30 0)" d="M4 0L3.6 40.4M22.6 0L23 40.4M4 20.6L22.8 19.6" />
+              <path
+                transform="translate(60 0)"
+                d="M8.6 4H18.2L23 8.8V31.6L18.4 36.4H8.4L3.8 31.8V8.6Z"
+              />
+              <path
+                transform="translate(90 0)"
+                d="M3 0L8.6 39.6M8.4 38L17 9.6L25.6 38M25.4 39.6L31 0"
+              />
+              <path transform="translate(127.4 0)" d="M-0.4 4.6L25 3.6M12.4 4L12 40.4" />
+              <path
+                transform="translate(154.8 0)"
+                d="M3 40.4L10.4 4H17L24.4 40.4M6 28.4L21.6 27.8"
+              />
+              <path transform="translate(185.2 0)" d="M4 40.4V4H18.4L23 8.6V18.4L18.4 23.2H4" />
+              <path transform="translate(214.2 0)" d="M22.4 4H4V36.4H23M4 20.6L19.6 19.8" />
+            </g>
+          </svg>
         </a>
       </header>
 
@@ -35,16 +61,16 @@
         <nav class="workflow-rail" aria-label="Playlist creation progress">
           <ol>
             <li class="workflow-rail__step workflow-rail__step--current" aria-current="step">
-              <button type="button" data-go="import" data-step="import">Import</button>
+              <span data-step="import">Import</span>
             </li>
             <li class="workflow-rail__step">
-              <button type="button" data-go="preview" data-step="preview">Preview</button>
+              <span data-step="preview">Preview</span>
             </li>
             <li class="workflow-rail__step">
-              <button type="button" data-go="match" data-step="match">Match</button>
+              <span data-step="match">Match</span>
             </li>
             <li class="workflow-rail__step">
-              <button type="button" data-go="export" data-step="export">Export</button>
+              <span data-step="export">Export</span>
             </li>
           </ol>
         </nav>
@@ -123,23 +149,17 @@
           </header>
           <div class="matching-ledger">
             <div class="matching-ledger-header">
-              <div>
-                <h3 class="matching-ledger-title">Choose the recordings</h3>
-                <p class="matching-help-text">
-                  Each song gets one suggested Apple Music recording. Change any that look like the
-                  wrong version, or skip songs you do not want.
-                </p>
-              </div>
+              <h3 class="matching-ledger-title">Recordings</h3>
               <div class="matching-actions" role="group" aria-label="Bulk matching actions">
-                <button class="button button--quiet" type="button" data-rematch>
-                  Restore suggestions
-                </button>
+                <button class="button button--quiet" type="button" data-rematch>Match again</button>
                 <button class="button button--quiet" type="button" data-skip-unresolved>
-                  Skip unresolved
+                  Skip remaining
                 </button>
               </div>
             </div>
-            <p class="warning-banner" id="match-warning" role="status" hidden></p>
+            <p class="matching-help-text">
+              Change any recording that is the wrong version, or skip songs you do not want.
+            </p>
             <ul class="matching-list" id="match-list"></ul>
           </div>
           <aside class="matching-summary-panel" aria-label="Matching summary">
@@ -151,6 +171,9 @@
             ></p>
             <div class="matching-proceed">
               <p class="support-text matching-help" id="match-help" hidden></p>
+              <button class="button button--secondary" type="button" data-next-open>
+                Next open song
+              </button>
               <button
                 class="button button--primary proceed-button"
                 type="button"
@@ -174,17 +197,11 @@
             <p class="step-context" id="export-context"></p>
           </header>
           <div class="export-layout">
-            <section class="export-review">
-              <label class="export-label" for="playlist-name">Playlist name</label>
-              <input class="input" id="playlist-name" type="text" maxlength="80" />
-              <p class="export-meta" id="export-meta"></p>
-              <ol class="export-track-list" id="export-list" aria-label="Selected songs"></ol>
-              <button class="button button--quiet back-button" type="button" data-go="match">
-                Back to matching
-              </button>
-            </section>
+            <div class="playlist-name-field">
+              <label class="input-label" for="playlist-name">Playlist name</label>
+              <input class="input" id="playlist-name" type="text" maxlength="200" />
+            </div>
             <aside class="export-action-panel" aria-label="Local export details">
-              <p class="export-service">Local preview</p>
               <p class="support-text">
                 This creates a preview in this page only. Nothing is sent to Apple Music.
               </p>
@@ -196,6 +213,12 @@
                 Create local preview
               </button>
             </aside>
+            <section class="export-review" aria-label="Playlist review">
+              <ol class="export-track-list" id="export-list" aria-label="Selected songs"></ol>
+              <button class="button button--quiet back-button" type="button" data-go="match">
+                Back to matching
+              </button>
+            </section>
           </div>
         </section>
 
@@ -206,12 +229,10 @@
           hidden
         >
           <div class="terminal-state terminal-state--success export-terminal">
-            <p class="completion-stamp">Completed</p>
-            <h2 id="success-title" tabindex="-1">Your local playlist preview is ready.</h2>
+            <h2 id="success-title" tabindex="-1">Preview created</h2>
             <p class="playlist-name" id="success-name"></p>
             <p class="success-count">
-              <strong id="success-count"></strong>
-              <span>In the order you reviewed.</span>
+              <span id="success-count"></span>, in the order you reviewed.
             </p>
             <p class="support-text">No Apple Music playlist was created.</p>
             <div class="step-actions">
@@ -226,6 +247,10 @@
 
     <footer class="site-footer">
       <p>Showtape demo · Fictional fixture data only</p>
+      <p>
+        Apple and Apple Music are trademarks of Apple Inc., registered in the U.S. and other
+        countries and regions.
+      </p>
     </footer>
     <script src="./demo.js"></script>
   </body>

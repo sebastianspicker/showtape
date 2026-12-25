@@ -42,8 +42,9 @@ flowchart LR
   class routes focus
 ```
 
-`proxy.ts` runs in front of every page request and adds the security headers;
-API paths are excluded from it. `server/routes` is the only code that holds a
+`proxy.ts` runs in front of every page request and adds the security headers. The
+two data routes are excluded from it; the health route is not, so it fails
+together with the pages. `server/routes` is the only code that holds a
 secret, and the browser reaches it only through `showtape-api.ts`. MusicKit is
 loaded from Apple's CDN (`js-cdn.music.apple.com/musickit/v3`) and talks to
 Apple directly, so the Next.js process never sees Apple user data.
@@ -58,8 +59,7 @@ Where in the code:
 
 ## Repository boundaries
 
-The web app is a single private pnpm package; its dependency overrides live in
-`package.json` under `pnpm.overrides`.
+The web app is a single private pnpm package.
 
 | Path            | Responsibility                                                                    |
 | --------------- | --------------------------------------------------------------------------------- |
@@ -73,7 +73,6 @@ The web app is a single private pnpm package; its dependency overrides live in
 | `src/ui`        | Generic controls and presentation reused by app pages and the workflow.           |
 | `src/content`   | Product, legal, and attribution copy rendered by the application.                 |
 | `src/proxy.ts`  | Page security headers and the per-request content-security-policy nonce.          |
-| `tests`         | Contracts grouped by application boundary.                                        |
 | `demo`          | Source for the simulated static workflow.                                         |
 | `scripts`       | Architecture, public-boundary, and static-demo checks.                            |
 
@@ -128,13 +127,15 @@ flowchart BT
   `matching/useAutoMatch.ts` (rows in `matchesReducer`, `matching/model.ts`)
   with `matching/useTrackSearch.ts`, and `playlist/usePlaylistExport.ts`.
   `journey.tsx` defines the four steps once and owns the current step and
-  focus movement. It also keeps a copy of the match rows (the draft), synced
-  from the lazily loaded matching stage, so Back and forward navigation keep
-  the user's choices; importing a setlist clears it, and a draft saved
+  focus movement. Each step is a browser history entry. It also keeps a copy of the match rows (the draft), synced
+  from the lazily loaded matching stage, and the export options, so Back and
+  forward navigation keep the user's choices; importing a different setlist
+  clears them, and a draft saved
   mid-run resumes searching its pending rows. Hooks receive semantic
   callbacks, never another component's state setters.
 - `MatchingStep` and `ExportStep` render their headers eagerly and load
-  `MatchingWorkflow` and `PlaylistExportWorkflow` lazily, so first-load code
+  `MatchingWorkflow` and `PlaylistExportWorkflow` through `ui/deferred.tsx`, which
+  keeps a failed download inside the step and offers a retry. First-load code
   for `/` contains no MusicKit or catalog code. Apart from those two step
   shells, eager files (`ShowtapeWorkflow`, `journey.tsx`, `import/`) import
   from `matching/` and `playlist/` only with `import type`. This is a
@@ -220,8 +221,8 @@ sequenceDiagram
   mk->>route: GET /api/apple/dev-token (once)
   route-->>mk: ES256 developer token
   mk->>apple: GET /v1/catalog/{storefront}/search
-  apple-->>mk: songs
-  mk-->>wf: autoResult per row
+  apple-->>mk: up to ten songs
+  mk-->>wf: pickCatalogMatch, autoResult per row
   U->>wf: Accept, search, replace or skip
   U->>wf: Create playlist
   wf->>mk: authorize() if needed
@@ -235,11 +236,14 @@ sequenceDiagram
   wf-->>U: Success, or resume / check-library state
 ```
 
-Steps 2–3 happen once per 55 minutes: `token.ts` caches the token and
+Steps 2–3 happen once per 50 minutes: `token.ts` caches the token and
 `initMusicKit` configures MusicKit with it. Steps 1–6 repeat for every row,
 with five searches in flight and results cached in memory for five minutes
-(up to 500 entries). Steps 8–15 run in `usePlaylistExport`, which allows only
-one mutation at a time. If a batch in step 14 fails with a definite error, the remaining IDs go to
+(up to 500 entries). `pickCatalogMatch` accepts a result only when title and artist
+agree. A search is given up after 15 seconds, and five failures in a row end the
+run. Authorization runs in `AppleMusicAuthorization`, the writes in
+`usePlaylistExport`, which allows only one mutation at a time and reports success
+after the last batch. If a batch in step 14 fails with a definite error, the remaining IDs go to
 `sessionStorage` for a resume; if the outcome is unknown, the user is told to
 check their library instead.
 
@@ -257,10 +261,13 @@ stateDiagram-v2
   matched --> matched: choose another
   matched --> skipped: skip
   skipped --> matched: choose
+  unmatched --> pending: match again
+  matched --> pending: match again (automatic rows)
 ```
 
 An `autoResult` only changes a row that is still `pending`, which is why a
-manual choice made while a search is running is never overwritten. Only
+manual choice made while a search is running is never overwritten. Rows the user
+chose or skipped also stay as they are when matching runs again. Only
 `matched` rows contribute track IDs to the export.
 
 Where in the code:
@@ -281,16 +288,15 @@ outcome, so the user has to check their Apple Music library before trying again.
 
 ## HTTP surface
 
-| Route                       | Purpose                                                     | Important response policy                                                                                    |
-| --------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `GET /api/health`           | Report process liveness and a timestamp.                    | Does not test either external service.                                                                       |
-| `GET /api/apple/dev-token`  | Sign an Apple developer token from server credentials.      | No-store; 30 requests per 60 seconds when trusted-proxy limiting is active.                                  |
-| `GET /api/setlist/proxy`    | Parse an `id` or `url` query and return the mapped setlist. | Success is private-cacheable for one hour; 20 requests per 60 seconds when trusted-proxy limiting is active. |
-| `OPTIONS` on each API route | Return CORS preflight policy.                               | HTTP 204 with no body.                                                                                       |
+| Route                       | Purpose                                                     | Important response policy                                                   |
+| --------------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `GET /api/health`           | Report process liveness and a timestamp.                    | 503 when the pages cannot be served; does not test either external service. |
+| `GET /api/apple/dev-token`  | Sign an Apple developer token from server credentials.      | No-store; 30 requests per 60 seconds when trusted-proxy limiting is active. |
+| `GET /api/setlist/proxy`    | Parse an `id` or `url` query and return the mapped setlist. | No-store; 20 requests per 60 seconds when trusted-proxy limiting is active. |
+| `OPTIONS` on each API route | Return CORS preflight policy.                               | HTTP 204 with no body.                                                      |
 
-Errors carry an `error` string and, usually, a stable `code`: `BAD_REQUEST`,
-`NOT_FOUND`, `RATE_LIMIT`, `INTERNAL`, or `SERVICE_UNAVAILABLE`. The one
-exception is a missing `id` or `url`, whose response has no `code`.
+Errors carry an `error` string and a stable `code`: `BAD_REQUEST`, `NOT_FOUND`,
+`RATE_LIMIT`, `INTERNAL`, or `SERVICE_UNAVAILABLE`.
 
 `ALLOWED_ORIGIN` lists the exact allowed origins. When it is unset, only
 plain-HTTP `localhost` and `127.0.0.1` origins are allowed; wildcard and `null`
@@ -300,14 +306,14 @@ admission policy is independent of this per-client setting.
 
 ## State ownership and failure boundaries
 
-| State                                         | Owner                    | Lifetime                                 |
-| --------------------------------------------- | ------------------------ | ---------------------------------------- |
-| Imported setlist and match choices            | React workflow state     | Current page session                     |
-| Up to eight recent inputs and parsed IDs      | Browser `localStorage`   | Until browser storage is cleared         |
-| Known partial playlist progress               | Browser `sessionStorage` | At most 30 minutes                       |
-| Setlist response cache and in-flight requests | Next.js process memory   | At most one hour or until restart        |
-| Rate-limit buckets                            | Next.js process memory   | Fixed window or until restart            |
-| MusicKit developer token and catalog cache    | Browser memory           | 55 minutes and five minutes respectively |
+| State                                         | Owner                    | Lifetime                                                           |
+| --------------------------------------------- | ------------------------ | ------------------------------------------------------------------ |
+| Imported setlist and match choices            | React workflow state     | Current page session                                               |
+| Up to eight recent inputs and parsed IDs      | Browser `localStorage`   | Until browser storage is cleared                                   |
+| Partial or unconfirmed playlist export        | Browser `sessionStorage` | Until the tab closes; partial progress is ignored after 30 minutes |
+| Setlist response cache and in-flight requests | Next.js process memory   | Reused for one hour; removed when replaced or at restart           |
+| Rate-limit buckets                            | Next.js process memory   | Fixed window or until restart                                      |
+| MusicKit developer token and catalog cache    | Browser memory           | Reused for 50 minutes and five minutes                             |
 
 Multiple server processes do not share caches or limiter state. There is no
 durable application state, migration system, backup format, background retry, or
@@ -317,12 +323,11 @@ cross-instance coordination.
 
 - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and `SETLISTFM_API_KEY`
   stay in the server environment.
-- `NEXT_PUBLIC_APPLE_MUSIC_APP_ID` is browser-visible and baked in at build time.
 - API responses apply exact-origin CORS, content-type protection, and frame
   denial. `src/proxy.ts` applies page CSP, HSTS, referrer, permissions, and
   related browser headers.
-- `TRUST_PROXY=1` is safe only when the reverse proxy strips client-supplied
-  forwarded-IP headers and writes trusted values.
+- `TRUST_PROXY=1` is safe only when the reverse proxy writes `X-Forwarded-For`
+  itself.
 - Response readers on both sides reject bodies larger than 10 MiB.
 
 Reporting policy and operator responsibilities live in [SECURITY.md](../SECURITY.md).
@@ -334,7 +339,7 @@ How a change is checked and what gets published:
 ```mermaid
 flowchart LR
   src[Source on main]
-  ci["ci.yml checks<br/>Node 20 + 22"]
+  ci["ci.yml checks<br/>Node 22 + 24"]
   build["pnpm build"]
   next[(".next + csp-manifest.json")]
   demo["build-pages-demo.mjs"]

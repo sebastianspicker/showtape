@@ -4,6 +4,8 @@ export interface ResumeState {
   progress: 'exact' | 'unknown';
   id: string;
   url?: string;
+  /** The name the playlist was created with; absent in records of earlier versions. */
+  name?: string;
   remainingIds: string[];
   attemptedIds?: string[];
   selectionSignature: string;
@@ -83,21 +85,35 @@ export const resumeKey = (setlistId: string): string => `playlist_resume_v1:${se
 export const createUnknownKey = (setlistId: string): string =>
   `playlist_create_unknown_v1:${setlistId}`;
 
-/** Whether an earlier create for this setlist ended without Apple confirming the outcome. */
-export const readCreateUnknown = (setlistId: string): boolean => {
-  if (typeof window === 'undefined') return false;
+const optionalName = (value: unknown): { name?: string } => {
+  const name = (value as { name?: unknown } | null)?.name;
+  return typeof name === 'string' ? { name } : {};
+};
+
+/**
+ * An earlier create for this setlist that Apple never confirmed, or null. Any stored value counts,
+ * because a wrong "nothing happened" could create a second playlist.
+ */
+export const readCreateUnknown = (setlistId: string): { name?: string } | null => {
+  if (typeof window === 'undefined') return null;
   try {
-    return window.sessionStorage.getItem(createUnknownKey(setlistId)) === '1';
+    const raw = window.sessionStorage.getItem(createUnknownKey(setlistId));
+    if (raw === null) return null;
+    try {
+      return optionalName(JSON.parse(raw));
+    } catch {
+      return {};
+    }
   } catch {
-    return false;
+    return null;
   }
 };
 
-export function writeCreateUnknown(setlistId: string, unknown: boolean): void {
+export function writeCreateUnknown(setlistId: string, unknown: { name: string } | null): void {
   if (typeof window === 'undefined') return;
   try {
     const key = createUnknownKey(setlistId);
-    if (unknown) window.sessionStorage.setItem(key, '1');
+    if (unknown) window.sessionStorage.setItem(key, JSON.stringify(unknown));
     else window.sessionStorage.removeItem(key);
   } catch {
     // Ignore quota and access errors; the in-page warning still applies.
@@ -111,9 +127,10 @@ export const readResume = (setlistId: string): ResumeState | null => {
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (!isResumeState(parsed)) return null;
-    const resume = parsed as ResumeState;
+    const { name, ...resume } = parsed as ResumeState;
     return {
       ...resume,
+      ...optionalName({ name }),
       progress: resume.progress === 'unknown' ? 'unknown' : 'exact',
     };
   } catch {

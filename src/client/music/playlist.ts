@@ -1,4 +1,5 @@
 import { initMusicKit } from './client';
+import { describeMusicError, musicHttpStatus } from './errors';
 import type { CreatePlaylistResult, MusicKitPlaylistCreateResponse } from './types';
 
 export interface AddTracksToLibraryPlaylistResult {
@@ -27,11 +28,26 @@ const postJson = (music: MusicKitInstance, path: string, body: unknown) =>
     }
   );
 
-// MusicKit v3 throws for non-2xx replies and puts the fetch Response on `error.data`.
-const httpStatus = (error: unknown): number | null => {
-  const status = (error as { data?: { status?: unknown } } | null)?.data?.status;
-  return typeof status === 'number' ? status : null;
-};
+const NOT_CONNECTED = 'Not authorized. Please connect Apple Music first.';
+
+/** The write did not happen because the sign-in is missing or no longer accepted. */
+export class MusicAuthorizationError extends Error {
+  constructor(message: string = NOT_CONNECTED) {
+    super(message);
+    this.name = 'MusicAuthorizationError';
+  }
+}
+
+/**
+ * MusicKit keeps reporting a revoked or expired sign-in as authorized and hands the same token
+ * back on every authorize(), so the token has to be dropped before the user can connect again.
+ */
+async function rejectedAuthorization(music: MusicKitInstance, error: unknown) {
+  const status = musicHttpStatus(error);
+  if (status !== 401 && status !== 403) return null;
+  await music.unauthorize().catch(() => undefined);
+  return new MusicAuthorizationError(describeMusicError(error) ?? undefined);
+}
 
 // A 4xx other than 408 means Apple refused the write, so nothing was applied.
 const isDefiniteRejection = (status: number | null): status is number =>
@@ -60,6 +76,7 @@ export class AddTracksToLibraryPlaylistError extends Error {
   readonly addedIds: string[];
   readonly remainingIds: string[];
   readonly attemptedIds: string[];
+  readonly needsAuthorization: boolean;
 
   constructor(
     message: string,
@@ -68,11 +85,13 @@ export class AddTracksToLibraryPlaylistError extends Error {
       remainingIds,
       progress = 'exact',
       attemptedIds = [],
+      needsAuthorization = false,
     }: {
       addedIds: string[];
       remainingIds: string[];
       progress?: 'exact' | 'unknown';
       attemptedIds?: string[];
+      needsAuthorization?: boolean;
     }
   ) {
     super(message);
@@ -81,20 +100,21 @@ export class AddTracksToLibraryPlaylistError extends Error {
     this.addedIds = addedIds;
     this.remainingIds = remainingIds;
     this.attemptedIds = attemptedIds;
+    this.needsAuthorization = needsAuthorization;
   }
 }
 
 export async function createLibraryPlaylist(name: string): Promise<CreatePlaylistResult> {
   const music = await initMusicKit();
-  if (!music.isAuthorized) {
-    throw new Error('Not authorized. Please connect Apple Music first.');
-  }
+  if (!music.isAuthorized) throw new MusicAuthorizationError();
   const path = '/v1/me/library/playlists';
   let res: Awaited<ReturnType<typeof postJson>>;
   try {
     res = await postJson(music, path, { attributes: { name } });
   } catch (error) {
-    const status = httpStatus(error);
+    const rejected = await rejectedAuthorization(music, error);
+    if (rejected) throw rejected;
+    const status = musicHttpStatus(error);
     if (isDefiniteRejection(status)) {
       throw new Error(
         `Failed to create playlist: Apple Music rejected the request (HTTP ${status}).`
@@ -127,10 +147,20 @@ export async function addTracksToLibraryPlaylist(
     return { addedIds: [], remainingIds: [] };
   }
   const validIds = validatedTrackIds(playlistId, songIds);
-  const music = await initMusicKit();
-  if (!music.isAuthorized) {
-    throw new Error('Not authorized. Please connect Apple Music first.');
+  // Nothing has been sent yet, so every ID is still known to be missing.
+  const notStarted = (message: string, needsAuthorization = false) =>
+    new AddTracksToLibraryPlaylistError(message, {
+      addedIds: [],
+      remainingIds: validIds,
+      needsAuthorization,
+    });
+  let music: MusicKitInstance;
+  try {
+    music = await initMusicKit();
+  } catch (error) {
+    throw notStarted(error instanceof Error ? error.message : 'Apple Music is not available.');
   }
+  if (!music.isAuthorized) throw notStarted(NOT_CONNECTED, true);
   const path = `/v1/me/library/playlists/${encodeURIComponent(playlistId)}/tracks`;
   let addedCount = 0;
   for (let i = 0; i < validIds.length; i += TRACK_BATCH_SIZE) {
@@ -138,11 +168,14 @@ export async function addTracksToLibraryPlaylist(
     try {
       await postJson(music, path, trackBatchPayload(batch));
     } catch (error) {
-      const status = httpStatus(error);
+      const rejected = await rejectedAuthorization(music, error);
+      const status = musicHttpStatus(error);
       if (isDefiniteRejection(status)) {
         throw new AddTracksToLibraryPlaylistError(
-          `Adding tracks to playlist failed: Apple Music rejected the request (HTTP ${status}).`,
+          rejected?.message ??
+            `Adding tracks to playlist failed: Apple Music rejected the request (HTTP ${status}).`,
           {
+            needsAuthorization: rejected !== null,
             progress: 'exact',
             addedIds: validIds.slice(0, addedCount),
             remainingIds: validIds.slice(addedCount),

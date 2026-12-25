@@ -47,12 +47,12 @@ Other local workloads contributed timing variability.
 Lazy stages remove one initial script request and roughly 8.2 KiB from the usual
 initial transfer. The latency samples do not establish an improvement, so the
 lazy boundaries are kept for deferred stage loading and accessible progress — no
-startup speed improvement is claimed. The serif, sans-serif, and monospace fonts
-and their preloads are unchanged.
+startup speed improvement is claimed. These numbers predate the current design and
+its fonts.
 
 ## Verification boundaries
 
-The browser suites use the production build and simulated API/MusicKit
+The maintainer's browser suites, which are not part of this repository, use the production build and simulated API/MusicKit
 responses. CSP tests cover static HTML reuse, distinct response nonces,
 hydration, navigation, script blocking and nonce allowance, emitted error
 documents, runtime-rendered errors, and missing or mismatched manifests.
@@ -63,4 +63,4 @@ need separate verification.
 ## Final local checks
 
 The web gate (format, lint, architecture, typecheck, build, demo contract) runs
-in CI on Node.js 20 and 22.
+in CI on Node.js 22 and 24.

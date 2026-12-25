@@ -2,50 +2,47 @@ const fixture = {
   id: 'HV-FLM-260314',
   artist: 'Halcyon Vale',
   venue: 'The Fillmore, San Francisco',
-  date: '14 March 2026',
+  date: '14 Mar 2026',
   tracks: [
-    { title: 'Glass Harbor', art: 'g1' },
-    { title: 'Meridian', art: 'g2' },
-    { title: 'Wilder Than the Wind', art: 'g3' },
+    { title: 'Glass Harbor' },
+    { title: 'Meridian' },
+    { title: 'Wilder Than the Wind' },
     {
       title: 'Paper Lanterns',
-      art: 'g4',
       alternatives: [
-        { title: 'Paper Lanterns', artist: 'Halcyon Vale', art: 'g4' },
-        { title: 'Paper Lanterns (Live at The Fillmore)', artist: 'Halcyon Vale', art: 'g9' },
-        { title: 'Paper Lantern', artist: 'The Drift', art: 'g12' },
+        { title: 'Paper Lanterns', artist: 'Halcyon Vale' },
+        { title: 'Paper Lanterns (Live at The Fillmore)', artist: 'Halcyon Vale' },
+        { title: 'Paper Lantern', artist: 'The Drift' },
       ],
     },
-    { title: 'Static Bloom', art: 'g5' },
+    { title: 'Static Bloom' },
     {
       title: 'Northern Line',
       note: 'acoustic',
-      art: 'g6',
       unmatched: true,
       alternatives: [
-        { title: 'Northern Line (Acoustic)', artist: 'Halcyon Vale', art: 'g6' },
-        { title: 'Northern Lines', artist: 'Halcyon Vale', art: 'g11' },
-        { title: 'North Line', artist: 'Hollow Vales', art: 'g8' },
+        { title: 'Northern Line (Acoustic)', artist: 'Halcyon Vale' },
+        { title: 'Northern Lines', artist: 'Halcyon Vale' },
+        { title: 'North Line', artist: 'Hollow Vales' },
       ],
     },
-    { title: 'Cartographer', art: 'g7' },
-    { title: 'Half-Light', art: 'g8' },
-    { title: 'Undertow', art: 'g9', skipped: true },
-    { title: 'Ember Days', art: 'g10' },
-    { title: 'Slow Division', art: 'g11' },
-    { title: 'Violet Hour', note: 'first time live', art: 'g12' },
+    { title: 'Cartographer' },
+    { title: 'Half-Light' },
+    { title: 'Undertow', skipped: true },
+    { title: 'Ember Days' },
+    { title: 'Slow Division' },
+    { title: 'Violet Hour', note: 'first time live' },
   ],
 };
 
 const stageOrder = ['import', 'preview', 'match', 'export'];
-const matchStates = new Set(['matched', 'skipped', 'unmatched']);
 const stages = Object.fromEntries(
   [...document.querySelectorAll('section[data-state]')].map((element) => [
     element.dataset.state,
     element,
   ])
 );
-const stageButtons = [...document.querySelectorAll('[data-step]')];
+const railLabels = [...document.querySelectorAll('[data-step]')];
 const importForm = document.getElementById('import-form');
 const fixtureInput = document.getElementById('setlist-input');
 const importError = document.getElementById('import-error');
@@ -54,7 +51,7 @@ const matchList = document.getElementById('match-list');
 const playlistName = document.getElementById('playlist-name');
 let currentStage = 'import';
 let openSearchIndex = null;
-const expandedRows = new Set();
+let lastOpenIndex = -1;
 let matches = [];
 
 function element(tagName, { className, text, attributes, dataset } = {}) {
@@ -121,171 +118,125 @@ function candidatesFor(match) {
   );
 }
 
+function resultNodes(match, index) {
+  const query = (match.search ?? '').trim().toLowerCase();
+  return candidatesFor(match).flatMap((candidate, candidateIndex) => {
+    if (query && !`${candidate.title} ${candidate.artist}`.toLowerCase().includes(query)) return [];
+    const result = button('', 'search-result-button', { pick: index, candidate: candidateIndex });
+    const label = element('span');
+    label.append(
+      element('strong', { text: candidate.title }),
+      element('span', { className: 'match-result', text: candidate.artist })
+    );
+    result.append(
+      label,
+      ' ',
+      element('span', { className: 'search-result-action', text: 'Use this recording' })
+    );
+    const item = element('li');
+    item.append(result);
+    return [item];
+  });
+}
+
+/** Only the results change while typing, so the input keeps its focus and caret. */
+function renderResults(index) {
+  const nodes = resultNodes(matches[index], index);
+  document.getElementById('search-results').replaceChildren(...nodes);
+  document.getElementById('search-status').textContent = nodes.length
+    ? `${nodes.length} ${nodes.length === 1 ? 'recording' : 'recordings'} found.`
+    : 'No songs found. Try different keywords or check the spelling.';
+}
+
 function searchPanel(match, index) {
-  const query = match.search ?? `${match.title} ${fixture.artist}`;
-  const candidates = candidatesFor(match).map((candidate, candidateIndex) => ({
-    candidate,
-    candidateIndex,
-  }));
-  const results = candidates.filter(({ candidate }) =>
-    `${candidate.title} ${candidate.artist}`.toLowerCase().includes(query.toLowerCase())
-  );
   const panel = element('div', {
     className: 'track-search-panel',
     attributes: { role: 'search' },
   });
   const searchId = `search-${index}`;
+  const input = element('input', {
+    className: 'input search-input',
+    attributes: { id: searchId, type: 'search', placeholder: 'Song name, artist…' },
+    dataset: { searchInput: index },
+  });
+  const query = match.search ?? '';
+  input.value = query;
+  const controls = element('div', { className: 'track-search-controls' });
+  controls.append(input, button('Cancel', 'button button--quiet', { searchClose: index }));
   panel.append(
     element('label', {
       className: 'input-label',
-      text: `Search local catalog options for ${match.title}`,
+      text: `Search recordings of ${match.title}`,
       attributes: { for: searchId },
+    }),
+    controls,
+    element('p', {
+      className: 'status-text inline-status',
+      attributes: { id: 'search-status', role: 'status' },
+    }),
+    element('ul', {
+      className: 'search-results-list',
+      attributes: { id: 'search-results', 'aria-label': 'Search results' },
     })
   );
-  const controls = element('div', { className: 'track-search-controls' });
-  const input = element('input', {
-    className: 'input search-input',
-    attributes: { id: searchId, type: 'search' },
-    dataset: { searchInput: index },
-  });
-  input.value = query;
-  controls.append(input, button('Cancel', 'button button--secondary', { searchClose: index }));
-  panel.append(controls);
-  const list = element('ul', {
-    className: 'search-results-list',
-    attributes: { 'aria-label': 'Local catalog options' },
-  });
-  for (const { candidate, candidateIndex } of results.length ? results : candidates) {
-    const result = button('', 'search-result-button', { pick: index, candidate: candidateIndex });
-    const resultText = element('span');
-    resultText.append(
-      candidate.title,
-      element('span', { className: 'match-result-artist', text: candidate.artist })
-    );
-    result.append(
-      resultText,
-      element('span', { className: 'search-result-action', text: 'Use this recording' })
-    );
-    const item = element('li');
-    item.append(result);
-    list.append(item);
-  }
-  panel.append(list);
   return panel;
 }
 
-function renderWarning(unresolved) {
-  const warning = document.getElementById('match-warning');
-  warning.hidden = unresolved === 0;
-  if (!unresolved) {
-    warning.replaceChildren();
-    return;
-  }
-  warning.replaceChildren(
-    unresolved === 1 ? 'One song needs a choice. ' : `${unresolved} songs need a choice. `,
-    'Use the ',
-    element('strong', { text: 'Search' }),
-    ' button to find a recording, or skip the song.'
-  );
-}
-
-function statusChip(className, text) {
-  const chip = element('span', { className });
-  chip.append(element('span', { className: 'match-status', text }));
-  return chip;
+function matchResult(match) {
+  const result = element('span', { className: 'match-result' });
+  if (match.selected) {
+    const sameTitle = match.selected.title === match.title;
+    result.append(
+      element('span', { className: 'sr-only', text: 'Selected: ' }),
+      element('b', { className: sameTitle ? 'sr-only' : '', text: match.selected.title }),
+      `${sameTitle ? ' ' : ' · '}${match.selected.artist}`
+    );
+  } else if (match.state === 'skipped') result.append('Skipped');
+  else result.append(element('b', { text: 'Needs a choice' }));
+  return result;
 }
 
 function matchRow(match, index) {
-  const state = matchStates.has(match.state) ? match.state : 'unmatched';
-  const result = match.selected;
-  const expanded = expandedRows.has(index) || openSearchIndex === index;
-  const detailsId = `match-details-${index}`;
-  const row = element('li', {
-    className: `matching-row matching-row--${state}${expanded ? ' matching-row--expanded' : ''}`,
-  });
+  const row = element('li', { className: `matching-row matching-row--${match.state}` });
   const main = element('div', { className: 'matching-row-main' });
-  const meta = element('div', { className: 'matching-track-meta' });
-  meta.append(
-    element('span', { className: 'matching-row-number', text: String(index + 1).padStart(2, '0') }),
-    element('strong', { text: match.title })
-  );
-  if (match.note) meta.append(element('span', { className: 'muted-inline', text: match.note }));
-  main.append(meta);
-  if (result) {
-    const toggle = element('button', {
-      className: 'matching-row-toggle',
-      attributes: {
-        type: 'button',
-        'aria-label': `Review recording for ${match.title}`,
-        'aria-expanded': String(expanded),
-        'aria-controls': detailsId,
-      },
-      dataset: { rowToggle: index },
-    });
-    toggle.append(
-      'Selected ',
-      element('span', { text: expanded ? '−' : '+', attributes: { 'aria-hidden': 'true' } })
-    );
-    main.append(toggle);
-  }
-  const resultCell = element('div', {
-    className: 'matching-track-result',
-    attributes: { id: detailsId },
-  });
-  if (result) {
-    const primary = element('span', { className: 'match-result-primary', text: result.title });
-    primary.append(element('span', { className: 'match-result-artist', text: result.artist }));
-    const found = element('span', { className: 'match-found' });
-    found.append(primary);
-    resultCell.append(found);
-  } else {
-    const missing = element('span', {
-      className: state === 'skipped' ? 'match-skipped' : 'match-missing',
-    });
-    missing.append(
-      element('span', {
-        className: 'match-result-primary',
-        text: state === 'skipped' ? 'No match selected' : 'No suggestion',
-      })
-    );
-    resultCell.append(missing);
-  }
-  main.append(resultCell);
+  const song = element('div', { className: 'matching-song' });
+  song.append(element('strong', { text: match.title }));
+  if (match.note) song.append(element('span', { className: 'muted-inline', text: match.note }));
+  song.append(matchResult(match));
   const actions = element('div', { className: 'matching-row-actions' });
-  actions.append(
-    result
-      ? statusChip('match-found', 'Selected')
-      : state === 'skipped'
-        ? statusChip('match-skipped', 'Skipped')
-        : statusChip('match-missing', 'Needs a choice')
+  const change = button(
+    match.selected ? 'Change' : 'Search',
+    `button ${match.state === 'unmatched' ? 'button--secondary' : 'button--quiet'} button--compact`,
+    { toggleSearch: index }
   );
-  const action = state === 'skipped' ? 'Restore' : result ? 'Change' : 'Search';
-  const actionClass = result || state === 'skipped' ? 'button--quiet' : 'button--secondary';
-  actions.append(
-    element('button', {
-      className: `button ${actionClass} button--compact`,
-      text: action,
-      attributes: {
-        type: 'button',
-        'aria-label': `${action === 'Restore' ? 'Restore' : 'Change match for'} ${match.title}`,
-      },
-      dataset: { toggleSearch: index },
-    })
+  change.setAttribute(
+    'aria-label',
+    `${match.selected ? 'Change match' : 'Search a match'} for ${match.title}`
   );
-  if (state !== 'skipped') {
-    actions.append(
-      element('button', {
-        className: 'button button--quiet button--compact',
-        text: 'Skip',
-        attributes: { type: 'button', 'aria-label': `Skip ${match.title}` },
-        dataset: { skip: index },
-      })
-    );
+  actions.append(change);
+  if (match.state !== 'skipped') {
+    const skip = button('Skip', 'button button--quiet button--compact', { skip: index });
+    skip.setAttribute('aria-label', `Skip ${match.title}`);
+    actions.append(skip);
   }
-  main.append(actions);
+  main.append(
+    element('span', { className: 'matching-row-number', text: String(index + 1) }),
+    song,
+    actions
+  );
   row.append(main);
   if (openSearchIndex === index) row.append(searchPanel(match, index));
   return row;
+}
+
+function changeButton(index) {
+  return matchList.querySelector(`[data-toggle-search="${index}"]`);
+}
+
+function closeSearch(index) {
+  openSearchIndex = null;
+  renderMatches();
+  changeButton(index)?.focus();
 }
 
 function renderMatches() {
@@ -304,22 +255,26 @@ function renderMatches() {
   document.getElementById('match-help').hidden = count > 0;
   document.getElementById('match-help').textContent = 'Match at least one song to continue.';
   document.getElementById('proceed-button').disabled = count === 0;
-  renderWarning(unresolved);
+  document.querySelector('[data-next-open]').hidden = unresolved === 0;
   matchList.replaceChildren(...matches.map(matchRow));
+  if (openSearchIndex !== null) renderResults(openSearchIndex);
 }
 
 function updateExport() {
   const ready = selected();
   document.getElementById('export-context').textContent =
-    `${fixture.artist} · ${ready.length} songs selected`;
-  document.getElementById('export-meta').textContent = `${fixture.venue} · ${fixture.date}`;
+    `${fixture.artist} · ${ready.length} ${ready.length === 1 ? 'song' : 'songs'} selected`;
   document.getElementById('export-list').replaceChildren(
     ...ready.map((match, index) => {
       const item = element('li');
       item.append(
-        element('span', { text: String(index + 1).padStart(2, '0') }),
+        element('span', { className: 'export-track-number', text: String(index + 1) }),
         element('strong', { text: match.selected.title })
       );
+      if (match.selected.artist !== fixture.artist)
+        item.append(
+          element('span', { className: 'export-track-artist', text: match.selected.artist })
+        );
       return item;
     })
   );
@@ -333,8 +288,8 @@ function showStage(next, { moveFocus = true } = {}) {
     stage.hidden = name !== next;
   });
   const index = stageOrder.indexOf(next);
-  stageButtons.forEach((stageButton, stepIndex) => {
-    const step = stageButton.closest('li');
+  railLabels.forEach((label, stepIndex) => {
+    const step = label.closest('li');
     const isCurrent = stepIndex === index && next !== 'success';
     step.classList.toggle('workflow-rail__step--current', isCurrent);
     step.classList.toggle('workflow-rail__step--complete', next === 'success' || stepIndex < index);
@@ -364,7 +319,6 @@ function loadFixture() {
   matches = defaults();
   playlistName.value = '';
   openSearchIndex = null;
-  expandedRows.clear();
   showStage('preview');
   workflowStatus.textContent = `${fixture.tracks.length}-song fixture loaded locally.`;
 }
@@ -382,46 +336,36 @@ document.addEventListener('click', (event) => {
     showStage(control.dataset.go);
     return;
   }
-  if (control.dataset.rowToggle !== undefined) {
-    const index = Number(control.dataset.rowToggle);
-    if (!Number.isInteger(index) || !matches[index]) return;
-    const open = !expandedRows.has(index);
-    if (open) expandedRows.add(index);
-    else expandedRows.delete(index);
-    control.closest('li').classList.toggle('matching-row--expanded', open);
-    control.setAttribute('aria-expanded', String(open));
-    control.lastElementChild.textContent = open ? '−' : '+';
-    return;
-  }
   if (control.dataset.toggleSearch !== undefined) {
     const index = Number(control.dataset.toggleSearch);
     if (!Number.isInteger(index) || !matches[index]) return;
-    if (matches[index].state === 'skipped') {
-      matches[index] = {
-        ...matches[index],
-        state: 'matched',
-        selected: { title: matches[index].title, artist: fixture.artist },
-      };
-      workflowStatus.textContent = `${matches[index].title} restored with its local suggestion.`;
-    } else {
-      openSearchIndex = openSearchIndex === index ? null : index;
+    if (openSearchIndex === index) {
+      closeSearch(index);
+      return;
     }
+    openSearchIndex = index;
     renderMatches();
-    if (openSearchIndex !== null) document.getElementById(`search-${openSearchIndex}`)?.focus();
+    document.getElementById(`search-${index}`)?.focus();
+    return;
+  }
+  if (control.hasAttribute('data-next-open')) {
+    const open = matches.flatMap((match, index) => (match.state === 'unmatched' ? [index] : []));
+    lastOpenIndex = open.find((index) => index > lastOpenIndex) ?? open[0] ?? -1;
+    changeButton(lastOpenIndex)?.focus();
     return;
   }
   if (control.dataset.skip !== undefined) {
     const index = Number(control.dataset.skip);
     if (!Number.isInteger(index) || !matches[index]) return;
-    matches[index] = { ...matches[index], state: 'skipped', selected: null };
-    openSearchIndex = null;
+    matches[index] = { ...matches[index], state: 'skipped', selected: null, manual: true };
+    if (openSearchIndex === index) openSearchIndex = null;
     renderMatches();
+    changeButton(index)?.focus();
     workflowStatus.textContent = `${matches[index].title} skipped from the local preview.`;
     return;
   }
   if (control.dataset.searchClose !== undefined) {
-    openSearchIndex = null;
-    renderMatches();
+    closeSearch(Number(control.dataset.searchClose));
     return;
   }
   if (control.dataset.pick !== undefined) {
@@ -434,24 +378,26 @@ document.addEventListener('click', (event) => {
       !candidates[candidateIndex]
     )
       return;
-    matches[index] = { ...matches[index], state: 'matched', selected: candidates[candidateIndex] };
-    expandedRows.add(index);
-    openSearchIndex = null;
-    renderMatches();
+    matches[index] = {
+      ...matches[index],
+      state: 'matched',
+      selected: candidates[candidateIndex],
+      manual: true,
+    };
+    closeSearch(index);
     workflowStatus.textContent = `${matches[index].title} updated with a local catalog choice.`;
     return;
   }
   if (control.hasAttribute('data-rematch')) {
-    matches = defaults();
+    matches = defaults().map((match, index) => (matches[index].manual ? matches[index] : match));
     openSearchIndex = null;
-    expandedRows.clear();
     renderMatches();
-    workflowStatus.textContent = 'Local suggestions restored.';
+    workflowStatus.textContent = 'Local suggestions matched again.';
     return;
   }
   if (control.hasAttribute('data-skip-unresolved')) {
     matches = matches.map((match) =>
-      match.state === 'unmatched' ? { ...match, state: 'skipped' } : match
+      match.state === 'unmatched' ? { ...match, state: 'skipped', manual: true } : match
     );
     openSearchIndex = null;
     renderMatches();
@@ -463,7 +409,7 @@ document.addEventListener('click', (event) => {
     document.getElementById('success-name').textContent =
       playlistName.value.trim() || 'Untitled playlist';
     document.getElementById('success-count').textContent =
-      `${count} ${count === 1 ? 'song' : 'songs'}`;
+      `${count} ${count === 1 ? 'song' : 'songs'} selected`;
     showStage('success');
     return;
   }
@@ -473,7 +419,6 @@ document.addEventListener('click', (event) => {
     matches = defaults();
     playlistName.value = '';
     openSearchIndex = null;
-    expandedRows.clear();
     showStage('import');
   }
 });
@@ -483,8 +428,13 @@ matchList.addEventListener('input', (event) => {
   const index = Number(event.target.dataset.searchInput);
   if (!Number.isInteger(index) || !matches[index]) return;
   matches[index] = { ...matches[index], search: event.target.value };
-  renderMatches();
-  document.getElementById(`search-${index}`)?.focus();
+  renderResults(index);
+});
+
+matchList.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !event.isComposing && openSearchIndex !== null) {
+    closeSearch(openSearchIndex);
+  }
 });
 
 matches = defaults();

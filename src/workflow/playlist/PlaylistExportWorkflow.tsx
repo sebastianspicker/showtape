@@ -1,9 +1,11 @@
 'use client';
 
-import { buildPlaylistName, type Setlist } from '@/domain/setlist';
+import { useEffect } from 'react';
+import type { Setlist } from '@/domain/setlist';
+import type { ExportActivity, ExportOptions } from '@/workflow/journey';
 import type { MatchRow } from '@/workflow/matching/model';
 import { ExportActionPanel } from './ExportActionPanel';
-import { ExportReviewPanel } from './ExportReviewPanel';
+import { ExportReviewPanel, PlaylistNameField } from './ExportReviewPanel';
 import { IncompleteExportState } from './IncompleteExportState';
 import { SuccessExportState } from './SuccessExportState';
 import { usePlaylistExport } from './usePlaylistExport';
@@ -11,6 +13,9 @@ import { usePlaylistExport } from './usePlaylistExport';
 export interface PlaylistExportWorkflowProps {
   setlist: Setlist;
   matchRows: MatchRow[];
+  options?: ExportOptions;
+  onOptionsChange?: (options: ExportOptions) => void;
+  onActivityChange?: (activity: ExportActivity) => void;
   onBack?: () => void;
   onStartAnother?: () => void;
 }
@@ -19,10 +24,18 @@ export interface PlaylistExportWorkflowProps {
 export function PlaylistExportWorkflow({
   setlist,
   matchRows,
+  options,
+  onOptionsChange,
+  onActivityChange,
   onBack,
   onStartAnother,
 }: PlaylistExportWorkflowProps) {
-  const state = usePlaylistExport({ setlist, matchRows });
+  const state = usePlaylistExport({ setlist, matchRows, options, onOptionsChange });
+  const activity: ExportActivity = state.loading ? 'writing' : state.created ? 'done' : 'idle';
+  useEffect(() => {
+    onActivityChange?.(activity);
+  }, [activity, onActivityChange]);
+
   const selectedMatches = matchRows.filter((match) => match.appleTrack);
   // Review exactly what will be written: one row per track when duplicates are removed.
   const reviewedMatches = state.dedupeTracks
@@ -32,31 +45,22 @@ export function PlaylistExportWorkflow({
           index
       )
     : selectedMatches;
-  const incompleteState =
-    state.resumeState &&
-    (state.resumeState.progress === 'unknown' || state.resumeState.remainingIds.length > 0)
-      ? state.resumeState
-      : null;
 
-  if (incompleteState) {
+  if (state.created) {
+    return <SuccessExportState created={state.created} onStartAnother={onStartAnother} />;
+  }
+
+  if (state.resumeState) {
     return (
       <IncompleteExportState
-        incompleteState={incompleteState}
+        incompleteState={state.resumeState}
+        playlistName={state.resumeState.name ?? state.defaultName}
         songIds={state.songIds}
         addTracksError={state.addTracksError}
         loading={state.loading}
+        needsAuth={state.needsAuth}
+        onAuthorized={() => void state.authorized()}
         onAddRemainingTracks={() => void state.addRemaining()}
-        onStartAnother={onStartAnother}
-      />
-    );
-  }
-
-  if (state.created) {
-    return (
-      <SuccessExportState
-        setlist={setlist}
-        created={state.created}
-        songIds={state.songIds}
         onStartAnother={onStartAnother}
       />
     );
@@ -64,12 +68,11 @@ export function PlaylistExportWorkflow({
 
   return (
     <div className="export-layout">
-      <ExportReviewPanel
-        playlistName={buildPlaylistName(setlist)}
-        setlist={setlist}
-        selectedMatches={reviewedMatches}
-        loading={state.loading}
-        onBack={onBack}
+      <PlaylistNameField
+        value={state.playlistName}
+        defaultName={state.defaultName}
+        disabled={state.loading}
+        onChange={state.setPlaylistName}
       />
       <ExportActionPanel
         needsAuth={state.needsAuth}
@@ -82,6 +85,12 @@ export function PlaylistExportWorkflow({
         createOutcomeUnknown={state.createOutcomeUnknown}
         onCreate={() => void state.create()}
         onAuthorized={() => void state.authorized()}
+      />
+      <ExportReviewPanel
+        setlistArtist={setlist.artist}
+        selectedMatches={reviewedMatches}
+        loading={state.loading}
+        onBack={onBack}
       />
     </div>
   );

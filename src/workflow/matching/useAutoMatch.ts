@@ -1,34 +1,40 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { buildSearchQuery } from '@/domain/matching';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
+import { buildSearchQuery, pickCatalogMatch } from '@/domain/matching';
 import { flattenSetlistToEntries, getSetlistSignature, type Setlist } from '@/domain/setlist';
 import { searchCatalog } from '@/client/music/catalog';
-import { isValidAppleMusicTrack, type AppleMusicTrack } from '@/client/music/types';
+import type { AppleMusicTrack } from '@/client/music/types';
 import { getErrorMessage } from '@/ui/error-message';
-import { matchesReducer, toPendingRows, type MatchRow } from './model';
+import { matchesReducer, rowsForRerun, toPendingRows, type MatchRow } from './model';
 
 const MAX_CONCURRENT_SEARCHES = 5;
+/** Enough results to look past karaoke, live, and cover versions of the same title. */
+const CANDIDATES_PER_SONG = 10;
+/** After this many failures in a row Apple Music is unreachable, not missing single songs. */
+const MAX_CONSECUTIVE_FAILURES = 5;
 const CATALOG_SEARCH_FAILED = 'Catalog search failed.';
 
 type CatalogMatch = AppleMusicTrack | null;
 
-function findBestCatalogMatch(query: string): Promise<CatalogMatch> {
-  return searchCatalog(query, 1).then((tracks) => tracks.find(isValidAppleMusicTrack) ?? null);
-}
-
 /** Search once per distinct query within a run; repeated songs share the same request. */
-function searchEntry(
+async function searchEntry(
   entry: MatchRow['setlistEntry'],
-  searches: Map<string, Promise<CatalogMatch>>
+  searches: Map<string, Promise<AppleMusicTrack[]>>
 ): Promise<CatalogMatch> {
+  if (!/[\p{L}\p{N}]/u.test(entry.name)) return null;
   const query = buildSearchQuery(entry.name, entry.artist);
-  if (!query) return Promise.resolve(null);
-  const existing = searches.get(query);
-  if (existing) return existing;
-  const search = findBestCatalogMatch(query);
+  const search = searches.get(query) ?? searchCatalog(query, CANDIDATES_PER_SONG);
   searches.set(query, search);
-  return search;
+  return pickCatalogMatch(entry, await search);
 }
 
 /**
@@ -50,6 +56,10 @@ export function useAutoMatch(setlist: Setlist, initialDraft?: MatchRow[] | null)
   const runIdRef = useRef(0);
   const runIdCounter = useRef(0);
   const scheduledSignatureRef = useRef<string | null>(null);
+  const matchesRef = useRef(matches);
+  useLayoutEffect(() => {
+    matchesRef.current = matches;
+  }, [matches]);
   const signature = useMemo(() => getSetlistSignature(setlist), [setlist]);
 
   const invalidate = useCallback(() => {
@@ -60,55 +70,69 @@ export function useAutoMatch(setlist: Setlist, initialDraft?: MatchRow[] | null)
 
   useEffect(() => invalidate, [invalidate]);
 
-  /** Searches the given row indices with replenishing workers; later runs supersede it. */
-  const searchRows = useCallback(async (rows: MatchRow[], indices: number[]) => {
-    const runId = ++runIdCounter.current;
-    runIdRef.current = runId;
-    const isCurrent = () => runIdRef.current === runId;
-    const searches = new Map<string, Promise<CatalogMatch>>();
-    setSuggestionError(null);
-    setLoadingSuggestions(true);
-    let next = 0;
-    let firstFailure: string | null = null;
-    const runWorker = async () => {
-      while (isCurrent() && next < indices.length) {
-        const index = indices[next++] as number;
-        const entry = rows[index]?.setlistEntry;
-        let track: CatalogMatch = null;
-        let failure: string | null = null;
-        try {
-          track = entry ? await searchEntry(entry, searches) : null;
-        } catch (error) {
-          failure = getErrorMessage(error, CATALOG_SEARCH_FAILED) || CATALOG_SEARCH_FAILED;
+  /**
+   * Searches the given row indices with replenishing workers; later runs supersede it. A row whose
+   * search fails gets back its track from `previous`.
+   */
+  const searchRows = useCallback(
+    async (rows: MatchRow[], indices: number[], previous: MatchRow[] = []) => {
+      const runId = ++runIdCounter.current;
+      runIdRef.current = runId;
+      const isCurrent = () => runIdRef.current === runId;
+      const searches = new Map<string, Promise<AppleMusicTrack[]>>();
+      setSuggestionError(null);
+      setLoadingSuggestions(true);
+      let next = 0;
+      let firstFailure: string | null = null;
+      let consecutiveFailures = 0;
+      const runWorker = async () => {
+        while (isCurrent() && next < indices.length) {
+          const index = indices[next++] as number;
+          const entry = rows[index]?.setlistEntry;
+          const earlier = previous[index];
+          const samePlace =
+            earlier?.setlistEntry.name === entry?.name &&
+            earlier?.setlistEntry.artist === entry?.artist;
+          let track: CatalogMatch = samePlace ? (earlier?.appleTrack ?? null) : null;
+          let failure: string | null = null;
+          try {
+            if (entry && consecutiveFailures < MAX_CONSECUTIVE_FAILURES) {
+              track = await searchEntry(entry, searches);
+              consecutiveFailures = 0;
+            }
+          } catch (error) {
+            consecutiveFailures += 1;
+            failure = getErrorMessage(error, CATALOG_SEARCH_FAILED) || CATALOG_SEARCH_FAILED;
+          }
+          if (!isCurrent()) return;
+          dispatch({ type: 'autoResult', index, track });
+          // Keep the first reason: a configuration or MusicKit load failure fails every row alike.
+          if (failure !== null && firstFailure === null) {
+            firstFailure = failure;
+            console.warn('Automatic matching failed:', failure);
+            setSuggestionError(failure);
+          }
         }
-        if (!isCurrent()) return;
-        dispatch({ type: 'autoResult', index, track });
-        // Keep the first reason: a configuration or MusicKit load failure fails every row alike.
-        if (failure !== null && firstFailure === null) {
-          firstFailure = failure;
-          console.warn('Automatic matching failed:', failure);
-          setSuggestionError(failure);
-        }
-      }
-    };
-    await Promise.all(
-      Array.from({ length: Math.min(MAX_CONCURRENT_SEARCHES, indices.length) }, runWorker)
-    );
-    if (isCurrent()) setLoadingSuggestions(false);
-  }, []);
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(MAX_CONCURRENT_SEARCHES, indices.length) }, runWorker)
+      );
+      if (isCurrent()) setLoadingSuggestions(false);
+    },
+    []
+  );
 
   const autoMatchAll = useCallback(async () => {
-    const rows = toPendingRows(flattenSetlistToEntries(setlist));
+    const previous = matchesRef.current;
+    const rows = rowsForRerun(flattenSetlistToEntries(setlist), previous);
+    const open = rows.flatMap((row, index) => (row.status === 'pending' ? [index] : []));
     dispatch({ type: 'reset', rows });
-    if (rows.length === 0) {
+    if (open.length === 0) {
       invalidate();
       setLoadingSuggestions(false);
       return;
     }
-    await searchRows(
-      rows,
-      rows.map((_, index) => index)
-    );
+    await searchRows(rows, open, previous);
   }, [invalidate, searchRows, setlist]);
 
   useEffect(() => {

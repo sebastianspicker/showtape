@@ -8,7 +8,6 @@ import { jsonResponse } from '../http/response';
 import { getSetlist, type GetSetlistResult } from '../setlistfm/get-setlist';
 
 const SETLIST_PROXY_RATE_LIMIT = createInMemoryRateLimiter(20, 60_000);
-const CACHE_HIT = { 'Cache-Control': 'private, max-age=3600' } as const;
 const CACHE_NO_STORE = { 'Cache-Control': 'no-store' } as const;
 const UPSTREAM_UNAVAILABLE = 'setlist.fm is temporarily unavailable';
 
@@ -20,22 +19,23 @@ function setlistInput(request: NextRequest): string {
   return request.nextUrl.searchParams.get('id') || request.nextUrl.searchParams.get('url') || '';
 }
 
+function badRequest(error: string, request: NextRequest, rateHeaders: Record<string, string>) {
+  return jsonResponse({ error, code: API_ERROR.BAD_REQUEST }, 400, request, {
+    ...rateHeaders,
+    ...CACHE_NO_STORE,
+  });
+}
+
 function invalidInputResponse(
   request: NextRequest,
   id: string,
   rateHeaders: Record<string, string>
 ) {
   if (!id) {
-    return jsonResponse({ error: 'Missing id or url query parameter.' }, 400, request, {
-      ...rateHeaders,
-      ...CACHE_NO_STORE,
-    });
+    return badRequest('Missing id or url query parameter.', request, rateHeaders);
   }
   if (id.length > MAX_SETLIST_INPUT_LENGTH) {
-    return jsonResponse({ error: SETLIST_INPUT_MESSAGES.INPUT_TOO_LONG }, 400, request, {
-      ...rateHeaders,
-      ...CACHE_NO_STORE,
-    });
+    return badRequest(SETLIST_INPUT_MESSAGES.INPUT_TOO_LONG, request, rateHeaders);
   }
   return null;
 }
@@ -46,7 +46,7 @@ function setlistResultResponse(
   rateHeaders: Record<string, string>
 ) {
   if (!isErr(result)) {
-    return jsonResponse(result.value, 200, request, { ...rateHeaders, ...CACHE_HIT });
+    return jsonResponse(result.value, 200, request, { ...rateHeaders, ...CACHE_NO_STORE });
   }
 
   // Clients only see the generic message, so log the internal reason (never the key or input).

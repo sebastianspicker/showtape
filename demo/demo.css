@@ -1,22 +1,13 @@
 /* Demo-only rules. Everything else comes from the shared globals.css. */
 .demo-notice {
   width: min(100%, var(--page-max));
-  margin: 0 auto 1.75rem;
+  margin: -1.25rem auto 2.5rem;
   color: var(--stage-text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
 }
-/* Rail steps are buttons here so the demo stays clickable; they read as plain labels. */
-.workflow-rail__step button {
-  min-height: var(--target);
-  padding: 0;
-  color: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  font: inherit;
-}
-.workflow-rail__step button:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+@media (max-width: 48rem) {
+  .demo-notice {
+    margin: -0.75rem auto 2rem;
+    padding-inline: var(--page-gutter);
+  }
 }

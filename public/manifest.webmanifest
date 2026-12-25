@@ -4,8 +4,8 @@
   "description": "Showtape imports a setlist.fm setlist, matches its songs, and creates an Apple Music playlist after user review.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B0E14",
-  "theme_color": "#0B0E14",
+  "background_color": "#111111",
+  "theme_color": "#111111",
   "categories": ["music", "entertainment"],
   "icons": [
     {

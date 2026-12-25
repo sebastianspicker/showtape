@@ -1,9 +1,12 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mjs'];
+/** Runnable sources this check would otherwise skip without saying so. */
+const UNCHECKED_EXTENSIONS = ['.js', '.jsx', '.cjs', '.mts', '.cts'];
 
 const LAYER_RULES = {
   instrumentation: new Set(['server', 'server-security']),
@@ -50,14 +53,14 @@ function displayPath(rootDirectory, filePath) {
   return path.relative(rootDirectory, filePath).split(path.sep).join('/');
 }
 
-function sourceFiles(sourceDirectory) {
+function sourceFiles(sourceDirectory, extensions = SOURCE_EXTENSIONS) {
   const files = [];
   const visit = (directory) => {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
       const entryPath = path.join(directory, entry.name);
       if (entry.isDirectory()) {
         visit(entryPath);
-      } else if (entry.isFile() && isSourceFile(entryPath)) {
+      } else if (entry.isFile() && extensions.includes(path.extname(entryPath))) {
         files.push(path.resolve(entryPath));
       }
     }
@@ -129,7 +132,13 @@ function importsIn(sourceFile) {
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
       imports.push({ kind: 'static', node, specifier: node.moduleSpecifier.text });
-    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      imports.push({ kind: 'static', node, specifier: node.argument.literal.text });
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))
+    ) {
       const argument = node.arguments[0];
       imports.push({
         kind: 'dynamic',
@@ -188,6 +197,9 @@ export function checkArchitecture(rootDirectory = process.cwd()) {
 
   const diagnostics = [];
   const graph = new Map();
+  for (const filePath of sourceFiles(sourceDirectory, UNCHECKED_EXTENSIONS)) {
+    diagnostics.push(`${displayPath(root, filePath)} uses an unchecked source extension`);
+  }
   for (const filePath of sourceFiles(sourceDirectory)) {
     const sourceText = readFileSync(filePath, 'utf8');
     const sourceFile = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);
@@ -243,7 +255,8 @@ function parseRootArgument(argumentsList) {
   throw new Error('usage: node scripts/check-architecture.mjs [--root <directory>]');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real paths: links, spaces and non-ASCII folder names must not turn the check into a no-op.
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
   try {
     const result = checkArchitecture(parseRootArgument(process.argv.slice(2)));
     if (result.diagnostics.length > 0) {

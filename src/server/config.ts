@@ -25,13 +25,35 @@ export function appleSigningCredentials(): AppleSigningConfig {
   return { ok: false, missing };
 }
 
+/** The value a browser sends as `Origin` for this entry, or null when it names no web origin. */
+function browserOrigin(entry: string): string | null {
+  try {
+    const url = new URL(entry);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+let reportedOriginSetting: string | null = null;
+
+/** Null means unset. An empty list means configured without any usable origin. */
 export function allowedOrigins(): string[] | null {
   const configured = (process.env.ALLOWED_ORIGIN ?? '').trim();
   if (!configured) return null;
-  return configured
+  const entries = configured
     .split(',')
-    .map((origin) => origin.trim().replace(/\/$/, ''))
-    .filter((origin) => Boolean(origin) && origin !== 'null' && origin !== '*');
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  const origins = entries.map(browserOrigin);
+  const rejected = entries.filter((_, index) => origins[index] === null);
+  if (rejected.length > 0 && reportedOriginSetting !== configured) {
+    reportedOriginSetting = configured;
+    console.error(
+      `ALLOWED_ORIGIN has entries that are not full origins such as https://showtape.example: ${rejected.join(', ')}.`
+    );
+  }
+  return [...new Set(origins.filter((origin): origin is string => origin !== null))];
 }
 
 export function trustProxy(): boolean {

@@ -34,8 +34,10 @@ const subscribeToHydration = () => () => {};
 
 export interface UseSetlistImportParams {
   /** Called after a setlist loaded successfully from a submit, retry, or history item. */
-  onLoaded: () => void;
-  /** Called when the user goes back to import, with or without clearing it. */
+  onLoaded: (setlist: Setlist) => void;
+  /** Called when the user goes back to import and keeps the loaded setlist. */
+  onShowImport: () => void;
+  /** Called when the user starts over with an empty import. */
   onRestart: () => void;
 }
 
@@ -47,15 +49,18 @@ export interface SetlistImport {
   loading: boolean;
   /** User-facing error text, including retry guidance. */
   displayedError: string | null;
+  /** The input itself is the problem, as opposed to the network or a service. */
+  inputInvalid: boolean;
   retryable: boolean;
   history: ImportHistoryItem[];
   historyAnnouncement: string;
-  validateInput: () => boolean;
   submit: (event: FormEvent) => void;
   retry: () => void;
   selectHistoryItem: (item: ImportHistoryItem) => void;
   clearHistory: () => void;
   cancel: () => void;
+  /** Stop loading without moving focus, because the user is on another step. */
+  abortLoad: () => void;
   /** Return to import keeping the input and the loaded setlist. */
   backToImport: () => void;
   /** Return to import with a cleared input and no setlist. */
@@ -63,7 +68,11 @@ export interface SetlistImport {
 }
 
 /** Owns the input, the loaded setlist, its errors, and the recent-import history. */
-export function useSetlistImport({ onLoaded, onRestart }: UseSetlistImportParams): SetlistImport {
+export function useSetlistImport({
+  onLoaded,
+  onShowImport,
+  onRestart,
+}: UseSetlistImportParams): SetlistImport {
   const hydrated = useSyncExternalStore(
     subscribeToHydration,
     () => true,
@@ -73,10 +82,8 @@ export function useSetlistImport({ onLoaded, onRestart }: UseSetlistImportParams
   const [setlist, setSetlist] = useState<Setlist | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<ImportError | null>(null);
-  const [initialHistory] = useState(readImportHistory);
-  const [history, setHistory] = useState<ImportHistoryItem[]>(initialHistory);
+  const [history, setHistory] = useState<ImportHistoryItem[]>(readImportHistory);
   const [historyAnnouncement, setHistoryAnnouncement] = useState('');
-  const historyRef = useRef(initialHistory);
   const inputRef = useRef<HTMLInputElement>(null);
   const currentRequestRef = useRef(0);
   const requestCounterRef = useRef(0);
@@ -91,19 +98,25 @@ export function useSetlistImport({ onLoaded, onRestart }: UseSetlistImportParams
 
   useEffect(() => cancel, [cancel]);
 
+  // The control that was used is disabled or removed, so focus would fall back to the page.
+  const focusInput = useCallback(() => {
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
+
   const recordImport = useCallback((item: ImportHistoryItem) => {
-    const next = pushImportHistoryItem(historyRef.current, item);
-    historyRef.current = next;
+    // Another tab may have imported or cleared something since this one was opened.
+    const next = pushImportHistoryItem(readImportHistory(), item);
     setHistory(next);
     writeImportHistory(next);
   }, []);
 
   const load = useCallback(
-    async (rawValue: string): Promise<boolean> => {
+    async (rawValue: string): Promise<Setlist | null> => {
       const trimmed = rawValue.trim();
       const validationError = getInvalidInputError(trimmed);
       setError(validationError);
-      if (validationError) return false;
+      if (validationError) return null;
+      setHistoryAnnouncement('');
 
       const requestId = ++requestCounterRef.current;
       currentRequestRef.current = requestId;
@@ -113,41 +126,37 @@ export function useSetlistImport({ onLoaded, onRestart }: UseSetlistImportParams
       setLoading(true);
       try {
         const result = await requestSetlist(trimmed, { signal: abortController.signal });
-        if (currentRequestRef.current !== requestId) return false;
+        if (currentRequestRef.current !== requestId) return null;
         if (!isOk(result)) {
           setError(classifyImportError(result.error));
           setSetlist(null);
-          return false;
+          focusInput();
+          return null;
         }
         setSetlist(result.value);
         recordImport({ input: trimmed, setlistId: result.value.id });
-        return true;
+        return result.value;
       } catch (caught) {
-        if (isAbortError(caught) || currentRequestRef.current !== requestId) return false;
+        if (isAbortError(caught) || currentRequestRef.current !== requestId) return null;
         setError(networkImportError(getErrorMessage(caught, 'Network error.')));
         setSetlist(null);
-        return false;
+        focusInput();
+        return null;
       } finally {
         if (currentRequestRef.current === requestId) cancel();
       }
     },
-    [cancel, recordImport]
+    [cancel, focusInput, recordImport]
   );
 
   const loadAndAdvance = (value: string): void => {
     void load(value)
-      .then((ok) => {
-        if (ok) onLoaded();
+      .then((loaded) => {
+        if (loaded) onLoaded(loaded);
       })
       .catch(() => {
         setError((current) => current ?? LOAD_FAILURE);
       });
-  };
-
-  const validateInput = (): boolean => {
-    const validationError = getInvalidInputError(inputValue);
-    setError(validationError);
-    return validationError === null;
   };
 
   return {
@@ -160,16 +169,13 @@ export function useSetlistImport({ onLoaded, onRestart }: UseSetlistImportParams
     setlist,
     loading,
     displayedError: formatImportError(error),
+    inputInvalid: error?.code === 'invalid-input' || error?.code === 'not-found',
     retryable: error?.retryable ?? false,
     history: hydrated ? history : [],
     historyAnnouncement,
-    validateInput,
     submit: (event) => {
       event.preventDefault();
-      if (!validateInput()) {
-        window.requestAnimationFrame(() => inputRef.current?.focus());
-        return;
-      }
+      if (getInvalidInputError(inputValue)) focusInput();
       loadAndAdvance(inputValue);
     },
     retry: () => {
@@ -180,13 +186,17 @@ export function useSetlistImport({ onLoaded, onRestart }: UseSetlistImportParams
       loadAndAdvance(item.input);
     },
     clearHistory: () => {
-      historyRef.current = [];
       setHistory([]);
       clearImportHistory();
       setHistoryAnnouncement('Recent imports cleared.');
+      focusInput();
     },
-    cancel,
-    backToImport: onRestart,
+    cancel: () => {
+      cancel();
+      focusInput();
+    },
+    abortLoad: cancel,
+    backToImport: onShowImport,
     reset: () => {
       cancel();
       setInputValueState('');

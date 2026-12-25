@@ -6,7 +6,6 @@ import type { AppleMusicTrack } from '@/client/music/types';
 
 interface SearchControlsProps {
   inputId: string;
-  resultsId: string;
   searchQuery: string;
   searching: boolean;
   onSearchQueryChange: (value: string) => void;
@@ -22,12 +21,12 @@ function handleQueryChange(
 }
 
 function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>, onSearch: () => void) {
-  if (event.key === 'Enter') onSearch();
+  // Enter also confirms a word while typing with an input method, for example in Japanese.
+  if (event.key === 'Enter' && !event.nativeEvent.isComposing) onSearch();
 }
 
 function TrackSearchControls(props: SearchControlsProps) {
-  const { inputId, resultsId, searchQuery, searching, onSearchQueryChange, onSearch, onCancel } =
-    props;
+  const { inputId, searchQuery, searching, onSearchQueryChange, onSearch, onCancel } = props;
 
   return (
     <>
@@ -48,7 +47,6 @@ function TrackSearchControls(props: SearchControlsProps) {
           }}
           autoFocus
           className="input search-input"
-          aria-controls={resultsId}
           autoComplete="off"
           enterKeyHint="search"
         />
@@ -70,63 +68,55 @@ function TrackSearchControls(props: SearchControlsProps) {
   );
 }
 
+/** 225000 becomes "3:45". */
+const formatDuration = (milliseconds: number): string => {
+  const seconds = Math.round(milliseconds / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+};
+
 interface SearchResultsProps {
   resultsId: string;
   searchResults: AppleMusicTrack[];
-  hasSearched: boolean;
-  searching: boolean;
-  searchError: string | null;
   onChoose: (track: AppleMusicTrack) => void;
 }
 
-function selectionLabel(track: AppleMusicTrack) {
-  return `Select ${track.name}${track.artistName ? ` by ${track.artistName}` : ''}`;
+function TrackSearchResults({ resultsId, searchResults, onChoose }: SearchResultsProps) {
+  return (
+    <ul id={resultsId} className="search-results-list" aria-label="Search results">
+      {searchResults.map((track) => (
+        <li key={track.id}>
+          <button
+            type="button"
+            onClick={() => {
+              onChoose(track);
+            }}
+            className="search-result-button"
+          >
+            <span>
+              <strong>{track.name}</strong>
+              <span className="match-result">
+                {[
+                  track.artistName,
+                  track.albumName,
+                  track.durationMs && formatDuration(track.durationMs),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            </span>{' '}
+            <span className="search-result-action">Use this recording</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-function trackDescription(track: AppleMusicTrack) {
-  return track.artistName ? ` · ${track.artistName}` : '';
-}
-
-function TrackSearchResults({
-  resultsId,
-  searchResults,
-  hasSearched,
-  searching,
-  searchError,
-  onChoose,
-}: SearchResultsProps) {
-  if (searchResults.length > 0) {
-    return (
-      <ul id={resultsId} className="search-results-list" aria-label="Search results">
-        {searchResults.map((track) => (
-          <li key={track.id}>
-            <button
-              type="button"
-              onClick={() => {
-                onChoose(track);
-              }}
-              className="search-result-button"
-              aria-label={selectionLabel(track)}
-            >
-              <span>
-                {track.name}
-                {trackDescription(track)}
-              </span>
-              <span className="search-result-action" aria-hidden="true">
-                Use this recording
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    );
-  }
-
-  return hasSearched && !searching && !searchError ? (
-    <p className="support-text search-empty" id={resultsId}>
-      No songs found. Try different keywords or check the spelling.
-    </p>
-  ) : null;
+function searchStatus(searching: boolean, hasSearched: boolean, failed: boolean, count: number) {
+  if (searching) return 'Searching…';
+  if (!hasSearched || failed) return null;
+  if (count === 0) return 'No songs found. Try different keywords or check the spelling.';
+  return `${count} ${count === 1 ? 'recording' : 'recordings'} found.`;
 }
 
 export interface TrackSearchPanelProps {
@@ -164,32 +154,32 @@ export function TrackSearchPanel(props: TrackSearchPanelProps) {
       role="search"
       aria-label="Search Apple Music for a catalog track"
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
+        if (event.key === 'Escape' && !event.nativeEvent.isComposing) onCancel();
       }}
     >
       <TrackSearchControls
         inputId={inputId}
-        resultsId={resultsId}
         searchQuery={searchQuery}
         searching={searching}
         onSearchQueryChange={onSearchQueryChange}
         onSearch={onSearch}
         onCancel={onCancel}
       />
-      {searching && <StatusText className="inline-status">Searching…</StatusText>}
+      <StatusText className="inline-status">
+        {searchStatus(searching, hasSearched, searchError !== null, searchResults.length)}
+      </StatusText>
       {searchError && !searching && (
         <p role="alert" className="error-text">
           Search failed. Check your connection and try again. Details: {searchError}
         </p>
       )}
-      <TrackSearchResults
-        resultsId={resultsId}
-        searchResults={searchResults}
-        hasSearched={hasSearched}
-        searching={searching}
-        searchError={searchError}
-        onChoose={onChoose}
-      />
+      {searchResults.length > 0 ? (
+        <TrackSearchResults
+          resultsId={resultsId}
+          searchResults={searchResults}
+          onChoose={onChoose}
+        />
+      ) : null}
     </div>
   );
 }

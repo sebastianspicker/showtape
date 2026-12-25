@@ -89,7 +89,7 @@ At narrow widths the same workflow reflows to a single column:
 
 ## Requirements
 
-- Node.js 20.9 or later
+- Node.js 22.13 or later
 - pnpm 9.15.3 via Corepack (on Node 25+, which dropped Corepack, use `npx pnpm@9.15.3`)
 - A setlist.fm API key for live imports
 - An Apple Developer account with MusicKit configured for live Apple use
@@ -112,15 +112,14 @@ corepack pnpm@9.15.3 dev
 Fill in `.env` before you exercise the live integrations, then open
 `http://localhost:3000`. Keep the populated file out of git.
 
-| Variable                         | Needed for                         | Visibility                    |
-| -------------------------------- | ---------------------------------- | ----------------------------- |
-| `SETLISTFM_API_KEY`              | Live setlist import                | Server only                   |
-| `APPLE_TEAM_ID`                  | Apple developer-token signing      | Server only                   |
-| `APPLE_KEY_ID`                   | Apple developer-token signing      | Server only                   |
-| `APPLE_PRIVATE_KEY`              | Apple developer-token signing      | Server only                   |
-| `NEXT_PUBLIC_APPLE_MUSIC_APP_ID` | MusicKit initialization            | Browser-visible build setting |
-| `ALLOWED_ORIGIN`                 | Production CORS and token origins  | Server only                   |
-| `TRUST_PROXY`                    | Trusted forwarded-IP rate limiting | Server only                   |
+| Variable            | Needed for                         | Visibility  |
+| ------------------- | ---------------------------------- | ----------- |
+| `SETLISTFM_API_KEY` | Live setlist import                | Server only |
+| `APPLE_TEAM_ID`     | Apple developer-token signing      | Server only |
+| `APPLE_KEY_ID`      | Apple developer-token signing      | Server only |
+| `APPLE_PRIVATE_KEY` | Apple developer-token signing      | Server only |
+| `ALLOWED_ORIGIN`    | Origins the Apple token accepts    | Server only |
+| `TRUST_PROXY`       | Trusted forwarded-IP rate limiting | Server only |
 
 The browser always calls same-origin `/api` routes. `ALLOWED_ORIGIN` and
 `TRUST_PROXY` are server HTTP-policy settings, not an alternate API deployment
@@ -208,11 +207,11 @@ access, Apple authorization, playlist writes, or a deployed environment.
 
 These maintained projects cover similar ground.
 
-| Project | What it is | Type | Link |
-|---|---|---|---|
-| Setlistify | setlist.fm setlists to Spotify or Apple Music playlists | free app | [apps.apple.com](https://apps.apple.com/us/app/setlistify/id1051356770) |
-| Soundiiz | Web playlist converter with a setlist.fm to Apple Music guide | commercial (free tier) | [soundiiz.com](https://soundiiz.com/tutorial/setlist-to-apple-music) |
-| SongShift | Playlist transfer between streaming services | commercial | [apps.apple.com](https://apps.apple.com/app/songshift/id1097974566) |
+| Project    | What it is                                                    | Type                   | Link                                                                    |
+| ---------- | ------------------------------------------------------------- | ---------------------- | ----------------------------------------------------------------------- |
+| Setlistify | setlist.fm setlists to Spotify or Apple Music playlists       | free app               | [apps.apple.com](https://apps.apple.com/us/app/setlistify/id1051356770) |
+| Soundiiz   | Web playlist converter with a setlist.fm to Apple Music guide | commercial (free tier) | [soundiiz.com](https://soundiiz.com/tutorial/setlist-to-apple-music)    |
+| SongShift  | Playlist transfer between streaming services                  | commercial             | [apps.apple.com](https://apps.apple.com/app/songshift/id1097974566)     |
 
 ## License
 

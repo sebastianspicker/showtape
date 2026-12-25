@@ -1,7 +1,6 @@
 'use client';
 
 import type { RefObject } from 'react';
-import { CassetteArtwork } from '@/ui/CassetteArtwork';
 import { ErrorAlert } from '@/ui/ErrorAlert';
 import { StatusText } from '@/ui/StatusText';
 import { StepHeader } from '@/workflow/journey';
@@ -19,7 +18,7 @@ type ImportStatusProps = Pick<SetlistImport, 'loading' | 'displayedError' | 'ret
 function ImportStatus({ loading, displayedError, retryable, retry }: ImportStatusProps) {
   return (
     <>
-      {loading ? <StatusText>Loading setlist…</StatusText> : null}
+      <StatusText>{loading ? 'Loading setlist…' : null}</StatusText>
       {displayedError ? (
         <div id="setlist-error">
           <ErrorAlert
@@ -35,8 +34,7 @@ function ImportStatus({ loading, displayedError, retryable, retry }: ImportStatu
 
 export function ImportStep({ importer, headingRef }: ImportStepProps) {
   return (
-    <section className="workflow-section import-section" aria-label="Import setlist">
-      <CassetteArtwork className="import-artwork" />
+    <section className="workflow-section" aria-label="Import setlist">
       <StepHeader
         title="Import a setlist"
         context="Paste a setlist.fm link or ID. Showtape turns the show into an Apple Music playlist, in the order it was played."
@@ -50,7 +48,7 @@ export function ImportStep({ importer, headingRef }: ImportStepProps) {
           displayedError={importer.displayedError}
           inputRef={importer.inputRef}
           onSubmit={importer.submit}
-          onValidateInput={importer.validateInput}
+          inputInvalid={importer.inputInvalid}
           onCancelLoad={importer.cancel}
         />
         <ImportStatus

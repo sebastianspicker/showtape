@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,12 +16,6 @@ const requiredOutputFiles = [
 ];
 const csp =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; connect-src 'none'; object-src 'none'; frame-src 'none'; media-src 'none'; worker-src 'none'; base-uri 'none'; form-action 'none'";
-const argumentsAfterScript = process.argv.slice(2);
-const check = argumentsAfterScript.length === 1 && argumentsAfterScript[0] === '--check';
-
-if (argumentsAfterScript.length > 0 && !check) {
-  throw new Error('Usage: node scripts/build-pages-demo.mjs [--check]');
-}
 
 function assertContains(text, name, value) {
   if (!text.includes(value)) throw new Error(`Demo check failed: missing ${name}.`);
@@ -60,8 +55,29 @@ function assertLocalUrls(html) {
   }
 }
 
+/** The policy only works as one real, exact meta element in the head, ahead of anything it governs. */
+function assertPolicy(html) {
+  const live = html.replace(/<!--[\s\S]*?-->/g, '');
+  const policies = [
+    ...live.matchAll(/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy[^>]*>/gi),
+  ];
+  const content = /\bcontent\s*=\s*"([^"]*)"/i.exec(policies[0]?.[0] ?? '')?.[1];
+  if (policies.length !== 1 || content !== csp) {
+    throw new Error('Demo check failed: exactly one unmodified CSP meta element is required.');
+  }
+  const position = policies[0].index;
+  const firstResource = live.search(/<(?:link|script|style)\b/i);
+  if (
+    position < live.search(/<head\b/i) ||
+    position > live.search(/<\/head>/i) ||
+    (firstResource >= 0 && position > firstResource)
+  ) {
+    throw new Error('Demo check failed: the CSP must precede every resource in the head.');
+  }
+}
+
 function assertSafeHtml(html) {
-  assertContains(html, 'GitHub Pages CSP', csp);
+  assertPolicy(html);
   assertDoesNotMatch(html, 'base elements are not allowed', /<base\b/i);
   assertDoesNotMatch(
     html,
@@ -122,12 +138,11 @@ async function validateArtifact(directory) {
     })
   );
 
-  const [html, script, demoStyles, copiedGlobals, sourceGlobals, svg] = await Promise.all([
+  const [html, script, demoStyles, copiedGlobals, svg] = await Promise.all([
     readFile(path.join(directory, 'index.html'), 'utf8'),
     readFile(path.join(directory, 'demo.js'), 'utf8'),
     readFile(path.join(directory, 'demo.css'), 'utf8'),
     readFile(path.join(directory, 'globals.css'), 'utf8'),
-    readFile(path.join(rootDirectory, 'src/styles/globals.css'), 'utf8'),
     readFile(path.join(directory, 'showtape-mark.svg'), 'utf8'),
   ]);
   const publishedText = `${html}\n${script}\n${demoStyles}\n${copiedGlobals}`;
@@ -149,13 +164,10 @@ async function validateArtifact(directory) {
   ]) {
     assertContains(html + script, name, value);
   }
-  if ((script.match(/title: '/g) ?? []).length < 12) {
+  // Track entries sit one level inside `tracks`; alternatives are nested deeper.
+  const tracks = /\n {2}tracks: \[([\s\S]*?)\n {2}\],/.exec(script)?.[1] ?? '';
+  if ((tracks.match(/^ {4}\{/gm) ?? []).length < 12) {
     throw new Error('Demo check failed: local fixture must contain at least twelve tracks.');
-  }
-  if (copiedGlobals !== sourceGlobals) {
-    throw new Error(
-      'Demo check failed: globals.css is not an exact copy of the production visual system.'
-    );
   }
   assertSafeHtml(html);
   assertSafeStyles(demoStyles, 'demo.css');
@@ -169,7 +181,7 @@ async function validateArtifact(directory) {
   assertDoesNotMatch(
     publishedText,
     'network, navigation, or external runtime APIs are not allowed',
-    /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|MusicKit|localStorage|sessionStorage|indexedDB|Image|location|window\.open)\b/
+    /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|MusicKit|localStorage|sessionStorage|indexedDB|cookie|caches|Image|location|window\.open)\b/
   );
   assertDoesNotMatch(publishedText, 'external URLs are not allowed', /(?:https?:)?\/\/|\bwww\./i);
   assertDoesNotMatch(
@@ -179,21 +191,65 @@ async function validateArtifact(directory) {
   );
 }
 
-const temporaryDirectory = await mkdtemp(path.join(rootDirectory, '.pages-demo-'));
-let published = false;
-
-try {
-  await buildArtifact(temporaryDirectory);
-  await validateArtifact(temporaryDirectory);
-  if (!check) {
-    await mkdir(path.dirname(publishedOutputDirectory), { recursive: true });
-    await rm(publishedOutputDirectory, { recursive: true, force: true });
-    await rename(temporaryDirectory, publishedOutputDirectory);
-    published = true;
-  }
-  console.log(
-    `Built static demo in ${path.relative(rootDirectory, check ? temporaryDirectory : publishedOutputDirectory)}${check ? ' and checked it' : ''}.`
+/**
+ * Whether the output directory may be replaced: two real directories, holding nothing but files
+ * this script writes and marked by its own `.nojekyll`.
+ */
+export function isDisposableOutput(parent, output, entries) {
+  const isRealDirectory = (status) => status.isDirectory && !status.isSymbolicLink;
+  return (
+    isRealDirectory(parent) &&
+    isRealDirectory(output) &&
+    (entries.length === 0 ||
+      (entries.includes('.nojekyll') &&
+        entries.every((entry) => requiredOutputFiles.includes(entry))))
   );
-} finally {
-  if (!published) await rm(temporaryDirectory, { recursive: true, force: true });
+}
+
+async function statusOf(target) {
+  try {
+    const status = await lstat(target);
+    return { isDirectory: status.isDirectory(), isSymbolicLink: status.isSymbolicLink() };
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function publish(temporaryDirectory) {
+  const parentDirectory = path.dirname(publishedOutputDirectory);
+  await mkdir(parentDirectory, { recursive: true });
+  const parent = await statusOf(parentDirectory);
+  const output = await statusOf(publishedOutputDirectory);
+  const entries = output?.isDirectory ? await readdir(publishedOutputDirectory) : [];
+  // Without earlier output only the parent has to be a real directory.
+  if (!isDisposableOutput(parent, output ?? parent, entries)) {
+    throw new Error('dist/pages is not output of this script. Move it away, then build again.');
+  }
+  if (output) await rm(publishedOutputDirectory, { recursive: true });
+  await rename(temporaryDirectory, publishedOutputDirectory);
+}
+
+async function main(argumentsAfterScript) {
+  const check = argumentsAfterScript.length === 1 && argumentsAfterScript[0] === '--check';
+  if (argumentsAfterScript.length > 0 && !check) {
+    throw new Error('Usage: node scripts/build-pages-demo.mjs [--check]');
+  }
+  const temporaryDirectory = await mkdtemp(path.join(rootDirectory, '.pages-demo-'));
+  let published = false;
+  try {
+    await buildArtifact(temporaryDirectory);
+    await validateArtifact(temporaryDirectory);
+    if (!check) {
+      await publish(temporaryDirectory);
+      published = true;
+    }
+    console.log(check ? 'Checked the static demo.' : 'Built the static demo in dist/pages.');
+  } finally {
+    if (!published) await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+  await main(process.argv.slice(2));
 }

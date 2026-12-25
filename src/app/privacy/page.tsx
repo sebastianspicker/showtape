@@ -1,4 +1,7 @@
+import type { Metadata } from 'next';
 import { privacySections } from '@/content/legal';
+
+export const metadata: Metadata = { title: 'Privacy' };
 
 export default function PrivacyPage() {
   return (

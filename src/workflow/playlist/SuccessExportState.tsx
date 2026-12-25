@@ -1,29 +1,17 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { buildPlaylistName, type Setlist } from '@/domain/setlist';
 import { Button } from '@/ui/Button';
-import { CassetteArtwork } from '@/ui/CassetteArtwork';
 import { getSafeAppleUrl } from './appleUrl';
-
-interface CreatedPlaylist {
-  id: string;
-  url?: string;
-}
+import { DisconnectAppleMusic } from './DisconnectAppleMusic';
+import type { CreatedPlaylist } from './usePlaylistExport';
 
 interface SuccessExportStateProps {
-  setlist: Setlist;
   created: CreatedPlaylist;
-  songIds: string[];
   onStartAnother?: VoidFunction;
 }
 
-export function SuccessExportState({
-  setlist,
-  created,
-  songIds,
-  onStartAnother,
-}: SuccessExportStateProps) {
+export function SuccessExportState({ created, onStartAnother }: SuccessExportStateProps) {
   const safeAppleUrl = getSafeAppleUrl(created.url);
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -35,25 +23,16 @@ export function SuccessExportState({
       className="terminal-state terminal-state--success export-terminal"
       aria-labelledby="success-title"
     >
-      <CassetteArtwork
-        artist={setlist.artist}
-        venue={setlist.venue}
-        eventDate={setlist.eventDate}
-        className="success-artwork"
-      />
-      <p className="completion-stamp">Completed</p>
       <h3 id="success-title" ref={headingRef} tabIndex={-1}>
-        Made you a mixtape.
+        Playlist created
       </h3>
-      <p className="success-lede">Your Apple Music playlist is ready.</p>
-      <p className="playlist-name success-playlist-name">{buildPlaylistName(setlist)}</p>
-      <p className="sr-only">Venue: {setlist.venue}</p>
+      <p className="playlist-name">{created.name}</p>
       <p className="success-count">
-        <strong>
-          {songIds.length} of {songIds.length} recordings added
-        </strong>
-        <span>In the order you reviewed.</span>
+        {created.count} {created.count === 1 ? 'song' : 'songs'} added, in the order you reviewed.
       </p>
+      {safeAppleUrl ? null : (
+        <p className="success-count">You find it in your Apple Music library.</p>
+      )}
       <div className="step-actions">
         {safeAppleUrl ? (
           <a
@@ -64,14 +43,13 @@ export function SuccessExportState({
           >
             Open in Apple Music
           </a>
-        ) : (
-          <p className="support-text">Open Apple Music to find the new playlist.</p>
-        )}
+        ) : null}
         {onStartAnother ? (
-          <Button variant="secondary" onClick={onStartAnother}>
+          <Button variant={safeAppleUrl ? 'secondary' : 'primary'} onClick={onStartAnother}>
             Import another setlist
           </Button>
         ) : null}
+        <DisconnectAppleMusic />
       </div>
     </section>
   );

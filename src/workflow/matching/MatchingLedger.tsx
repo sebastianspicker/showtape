@@ -55,10 +55,10 @@ function MatchingBulkActions({
         type="button"
         onClick={onAutoMatchAll}
         loading={loading}
-        loadingChildren="Re-matching…"
+        loadingChildren="Matching…"
         variant="quiet"
       >
-        Re-match all
+        Match again
       </Button>
       <Button type="button" onClick={onSkipUnmatched} variant="quiet" disabled={loading}>
         Skip remaining
@@ -79,19 +79,16 @@ export function MatchingLedger(props: MatchingLedgerProps) {
   return (
     <div className="matching-ledger">
       <div className="matching-ledger-header">
-        <div>
-          <h3 className="matching-ledger-title">Choose the recordings</h3>
-          <p className="matching-help-text">
-            Each song gets one suggested Apple Music recording. Change any that look like the wrong
-            version, or skip songs you do not want.
-          </p>
-        </div>
+        <h3 className="matching-ledger-title">Recordings</h3>
         <MatchingBulkActions
           loading={loadingSuggestions}
           onAutoMatchAll={props.onAutoMatchAll}
           onSkipUnmatched={props.onSkipUnmatched}
         />
       </div>
+      <p className="matching-help-text">
+        Change any recording that is the wrong version, or skip songs you do not want.
+      </p>
       {suggestionError && !loadingSuggestions ? (
         <p role="alert" className="warning-banner">
           Some songs could not be matched automatically. Use the <strong>Search</strong> button next

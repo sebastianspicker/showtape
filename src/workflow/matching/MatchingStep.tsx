@@ -1,15 +1,15 @@
-import { lazy, Suspense, type RefObject } from 'react';
-import type { Setlist } from '@/domain/setlist';
+import type { RefObject } from 'react';
+import { formatEventDate, type Setlist } from '@/domain/setlist';
 import { Button } from '@/ui/Button';
+import { deferred } from '@/ui/deferred';
 import { SetlistAttribution } from '@/ui/SetlistAttribution';
 import { StepHeader } from '@/workflow/journey';
 import type { MatchRow } from './model';
 
 // Loaded on demand so MusicKit and catalog search stay out of the first-load bundle.
-const MatchingWorkflow = lazy(() =>
-  import('@/workflow/matching/MatchingWorkflow').then((module) => ({
-    default: module.MatchingWorkflow,
-  }))
+const MatchingWorkflow = deferred(
+  () => import('./MatchingWorkflow').then((module) => module.MatchingWorkflow),
+  'Loading track matching…'
 );
 
 export interface MatchingStepProps {
@@ -37,17 +37,17 @@ export function MatchingStep({
       <StepHeader
         setlistTitle="Confirm each song"
         title={setlist.artist || 'Untitled setlist'}
-        context={[setlist.venue, setlist.eventDate].filter((part): part is string => Boolean(part))}
+        context={[setlist.venue, formatEventDate(setlist.eventDate)].filter(
+          (part): part is string => Boolean(part)
+        )}
         headingRef={headingRef}
       />
-      <Suspense fallback={<p role="status">Loading track matching…</p>}>
-        <MatchingWorkflow
-          setlist={setlist}
-          initialDraft={draft}
-          onMatchesChange={onDraftChange}
-          onProceedToCreatePlaylist={onProceed}
-        />
-      </Suspense>
+      <MatchingWorkflow
+        setlist={setlist}
+        initialDraft={draft}
+        onMatchesChange={onDraftChange}
+        onProceedToCreatePlaylist={onProceed}
+      />
       <SetlistAttribution sourceUrl={setlist.sourceUrl} />
     </section>
   );

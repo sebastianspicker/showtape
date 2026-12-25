@@ -17,25 +17,7 @@ export interface ExportActionPanelProps {
   onAuthorized: () => void;
 }
 
-function MutationNote() {
-  return (
-    <div className="mutation-note">
-      <span className="mutation-note__icon" aria-hidden="true">
-        ↗
-      </span>
-      <div>
-        <h3>Before you continue</h3>
-        <p>
-          This creates one playlist in your Apple Music library. If Apple Music cannot confirm the
-          result, inspect your library before trying again.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 function duplicateHint(count: number, removing: boolean): string {
-  if (count === 0) return 'No duplicates found in the current selection.';
   const songs = `${count} duplicate song${count === 1 ? '' : 's'}`;
   return removing ? `${songs} will be removed.` : `${songs} in this selection.`;
 }
@@ -43,27 +25,30 @@ function duplicateHint(count: number, removing: boolean): string {
 export function ExportActionPanel(props: ExportActionPanelProps) {
   return (
     <section className="export-action-panel" aria-label="Apple Music playlist creation">
-      <p className="export-service">Apple Music</p>
-      <div className="connection-status">
-        <span className="connection-status__label">Connection</span>
-        <strong>{props.needsAuth ? 'Not connected' : 'Checked when you create'}</strong>
+      {props.duplicateCount > 0 ? (
+        <label className="checkbox-row">
+          <input
+            type="checkbox"
+            checked={props.dedupeTracks}
+            disabled={props.loading}
+            onChange={(event) => {
+              props.setDedupeTracks(event.target.checked);
+            }}
+          />
+          <span>
+            <strong>Remove duplicate songs</strong>
+            <small>{duplicateHint(props.duplicateCount, props.dedupeTracks)}</small>
+          </span>
+        </label>
+      ) : null}
+
+      <div className="mutation-note">
+        <h3>Before you continue</h3>
+        <p>
+          This creates one playlist in your Apple Music library. If Apple Music cannot confirm the
+          result, inspect your library before trying again.
+        </p>
       </div>
-
-      <label className="checkbox-row">
-        <input
-          type="checkbox"
-          checked={props.dedupeTracks}
-          onChange={(event) => {
-            props.setDedupeTracks(event.target.checked);
-          }}
-        />
-        <span>
-          <strong>Remove duplicate songs</strong>
-          <small>{duplicateHint(props.duplicateCount, props.dedupeTracks)}</small>
-        </span>
-      </label>
-
-      <MutationNote />
 
       {props.needsAuth ? (
         <AppleMusicAuthorization
@@ -75,7 +60,7 @@ export function ExportActionPanel(props: ExportActionPanelProps) {
           onClick={props.onCreate}
           disabled={props.count === 0}
           loading={props.loading}
-          loadingChildren="Creating playlist…"
+          loadingChildren="Creating playlist and adding songs…"
           className="export-create"
         >
           Create playlist
@@ -85,9 +70,7 @@ export function ExportActionPanel(props: ExportActionPanelProps) {
       {props.error ? (
         <ErrorAlert
           message={props.error}
-          onRetry={() => {
-            props.onCreate();
-          }}
+          onRetry={props.needsAuth ? undefined : props.onCreate}
           retryLabel={
             props.createOutcomeUnknown
               ? 'I checked my library — create again'

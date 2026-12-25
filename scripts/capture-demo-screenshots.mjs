@@ -54,7 +54,7 @@ function buildArtifact() {
 async function freezeMotion(page) {
   await page.addStyleTag({
     content:
-      '*{transition:none!important;animation:none!important;caret-color:transparent!important}*:focus{outline:none!important}',
+      '*{transition:none!important;animation:none!important;caret-color:transparent!important}*:focus{outline:none!important}.matching-summary-panel{position:static!important}',
   });
 }
 

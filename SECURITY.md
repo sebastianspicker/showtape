@@ -26,8 +26,8 @@ or disclosure timeline.
 - Treat every `NEXT_PUBLIC_*` value as browser-visible.
 - The server hands the browser a short-lived Apple developer token so MusicKit
   can initialize.
-- The MusicKit user token stays in browser state and is never sent to Showtape
-  API routes.
+- MusicKit keeps the user token in browser storage until the user disconnects. It is
+  never sent to Showtape API routes.
 - Keep credentials, authorization headers, account identifiers, private playlist
   URLs, and personal data out of source, fixtures, screenshots, issues, logs, and
   diagnostics.
@@ -42,7 +42,8 @@ or disclosure timeline.
 - The page proxy applies CSP, HSTS, referrer, permissions, and related browser
   headers. The CSP allows the Apple MusicKit script and API origins the
   application needs.
-- `ALLOWED_ORIGIN` rejects wildcard and `null` origins.
+- `ALLOWED_ORIGIN` accepts full origins only. When none is usable, no Apple token is
+  issued.
 - Forwarded client-IP headers are ignored unless `TRUST_PROXY=1`.
 - In-memory caches and rate-limit storage are bounded.
 - GitHub Actions are pinned to full commit IDs. When you update one, review the
@@ -59,8 +60,8 @@ severity or higher.
 ## Operator responsibilities
 
 Use TLS and restrict access to the process environment. Set `TRUST_PROXY=1` only
-behind a reverse proxy that removes client-supplied forwarded-IP headers and
-writes trusted values. Review application and proxy logs before sharing them.
+behind a reverse proxy that writes `X-Forwarded-For` itself, and keep Next.js
+unreachable for anyone else. Showtape has no login, so limit who can reach it. Review application and proxy logs before sharing them.
 
 The repository does not provide hosting, secret storage, centralized logging,
 monitoring, backup, recovery, or incident-response infrastructure — operators are

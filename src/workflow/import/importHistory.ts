@@ -1,4 +1,4 @@
-// Pre-v3 formats are no longer read; clearing still drops their stale keys.
+// Pre-v3 formats are no longer read. They held show data, so reading the history removes them.
 const HISTORY_V1_STORAGE_ENTRY = 'setlist_import_history_v1';
 const HISTORY_V2_STORAGE_ENTRY = 'setlist_import_history_v2';
 const HISTORY_V3_STORAGE_ENTRY = 'setlist_import_history_v3';
@@ -55,6 +55,8 @@ function readV3History(raw: string): ImportHistoryItem[] {
 export function readImportHistory(): ImportHistoryItem[] {
   if (typeof window === 'undefined') return [];
   try {
+    window.localStorage.removeItem(HISTORY_V1_STORAGE_ENTRY);
+    window.localStorage.removeItem(HISTORY_V2_STORAGE_ENTRY);
     const v3Raw = window.localStorage.getItem(HISTORY_V3_STORAGE_ENTRY);
     return v3Raw ? readV3History(v3Raw) : [];
   } catch {

@@ -6,6 +6,8 @@ export interface MatchRow {
   setlistEntry: SetlistEntry;
   appleTrack: AppleMusicTrack | null;
   status: 'pending' | 'matched' | 'unmatched' | 'skipped';
+  /** Chosen or skipped by the user, so a new automatic run leaves the row alone. */
+  manual?: boolean;
 }
 
 /** Manual catalog search state for the one row whose search panel is open. */
@@ -33,6 +35,18 @@ export function toPendingRows(entries: SetlistEntry[]): MatchRow[] {
   }));
 }
 
+/** Fresh rows for a new automatic run that keep what the user already decided for the same song. */
+export function rowsForRerun(entries: SetlistEntry[], current: MatchRow[]): MatchRow[] {
+  return toPendingRows(entries).map((row, index) => {
+    const existing = current[index];
+    return existing?.manual &&
+      existing.setlistEntry.name === row.setlistEntry.name &&
+      existing.setlistEntry.artist === row.setlistEntry.artist
+      ? existing
+      : row;
+  });
+}
+
 /** The row at a valid integer index, or undefined. */
 export function rowAt(rows: MatchRow[], index: number): MatchRow | undefined {
   return Number.isInteger(index) && index >= 0 && index < rows.length ? rows.at(index) : undefined;
@@ -57,6 +71,7 @@ function selectTrack(rows: MatchRow[], index: number, track: AppleMusicTrack | n
     ...existing,
     appleTrack: validTrack,
     status: validTrack ? 'matched' : 'skipped',
+    manual: true,
   });
 }
 
@@ -83,7 +98,9 @@ export function matchesReducer(rows: MatchRow[], action: MatchesAction): MatchRo
       return selectTrack(rows, action.index, null);
     case 'skipUnmatched':
       return rows.map((row) =>
-        row.status === 'unmatched' ? { ...row, appleTrack: null, status: 'skipped' } : row
+        row.status === 'unmatched'
+          ? { ...row, appleTrack: null, status: 'skipped', manual: true }
+          : row
       );
   }
 }

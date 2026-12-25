@@ -2,6 +2,8 @@
 
 import { getErrorMessage } from '@/ui/error-message';
 import { ErrorBoundaryView } from '@/ui/ErrorBoundaryView';
+import { PRODUCT_NAME } from '@/content/brand';
+import '../styles/globals.css';
 
 export default function GlobalError({
   error,
@@ -15,7 +17,10 @@ export default function GlobalError({
   return (
     <html lang="en">
       <body>
-        <ErrorBoundaryView message={message} onReset={reset} />
+        <title>{`Error · ${PRODUCT_NAME}`}</title>
+        <div className="setlist-sheet">
+          <ErrorBoundaryView message={message} onReset={reset} />
+        </div>
       </body>
     </html>
   );

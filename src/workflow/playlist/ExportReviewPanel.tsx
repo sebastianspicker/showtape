@@ -1,40 +1,71 @@
 'use client';
 
 import { Button } from '@/ui/Button';
-import type { Setlist } from '@/domain/setlist';
 import type { MatchRow } from '@/workflow/matching/model';
 
+/** Apple documents no limit; this keeps names readable in the library. */
+const MAX_PLAYLIST_NAME_LENGTH = 200;
+
+export interface PlaylistNameFieldProps {
+  value: string;
+  /** Used when the field is left empty. */
+  defaultName: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}
+
+export function PlaylistNameField({
+  value,
+  defaultName,
+  disabled,
+  onChange,
+}: PlaylistNameFieldProps) {
+  return (
+    <div className="playlist-name-field">
+      <label className="input-label" htmlFor="playlist-name">
+        Playlist name
+      </label>
+      <input
+        id="playlist-name"
+        className="input"
+        type="text"
+        value={value}
+        placeholder={defaultName}
+        maxLength={MAX_PLAYLIST_NAME_LENGTH}
+        disabled={disabled}
+        autoComplete="off"
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+    </div>
+  );
+}
+
 export interface ExportReviewPanelProps {
-  playlistName: string;
-  setlist: Setlist;
+  /** The headliner; a song's artist is shown only when it differs, as for covers. */
+  setlistArtist: string;
   selectedMatches: MatchRow[];
   loading: boolean;
   onBack?: () => void;
 }
 
 export function ExportReviewPanel({
-  playlistName,
-  setlist,
+  setlistArtist,
   selectedMatches,
   loading,
   onBack,
 }: ExportReviewPanelProps) {
   return (
-    <section className="export-review" aria-labelledby="playlist-name-label">
-      <p id="playlist-name-label" className="export-label">
-        Playlist name
-      </p>
-      <p className="playlist-name">{playlistName}</p>
-      <p className="export-meta">
-        {setlist.venue ?? 'Venue not listed'}
-        {setlist.eventDate ? ` · ${setlist.eventDate}` : ''}
-      </p>
-
+    <section className="export-review" aria-label="Playlist review">
       <ol className="export-track-list" aria-label="Selected songs">
-        {selectedMatches.map((match, index) => (
-          <li key={`${match.appleTrack?.id ?? match.setlistEntry.name}-${index}`}>
-            <span>{String(index + 1).padStart(2, '0')}</span>
-            <strong>{match.appleTrack?.name ?? match.setlistEntry.name}</strong>
+        {selectedMatches.map(({ appleTrack, setlistEntry }, index) => (
+          <li key={`${appleTrack?.id ?? setlistEntry.name}-${index}`}>
+            <span className="export-track-number">{index + 1}</span>
+            <strong>{appleTrack?.name ?? setlistEntry.name}</strong>
+            {appleTrack?.artistName && appleTrack.artistName !== setlistArtist ? (
+              <span className="export-track-artist">{appleTrack.artistName}</span>
+            ) : null}
           </li>
         ))}
       </ol>

@@ -13,6 +13,12 @@ Current root-package version: `0.3.0-alpha.1`, untagged and unpublished.
 
 ### Added
 
+- The playlist can be named before it is created.
+- Search results and chosen recordings show album and length.
+- The browser's Back button follows the steps, and leaving unfinished work asks first.
+- Apple Music can be disconnected after an export.
+- A button leads to the next song that needs a choice.
+
 - Public `/privacy` and `/terms` routes backed by maintained root documents.
 - Showtape product metadata, web manifest icons, and browser mark.
 - Visible setlist.fm source attribution using the validated response URL or the
@@ -23,6 +29,30 @@ Current root-package version: `0.3.0-alpha.1`, untagged and unpublished.
 
 ### Changed
 
+- New design: a white setlist taped to a black stage, with a new wordmark and icon.
+- A suggestion counts as a match only when title and artist agree. Other songs are
+  left for you to choose.
+- Matching again keeps the recordings and skips you chose yourself.
+- Before sign-in, songs are searched in your browser's region instead of the US.
+- An export reports success only after Apple Music confirmed every song. A sign-in
+  Apple no longer accepts can be renewed, and an interrupted export then continues.
+- A second playlist from the same setlist needs a confirmation, also when an earlier
+  export was interrupted and the selection has changed since.
+- Event dates are written as 7 Sep 2026.
+- `NEXT_PUBLIC_APPLE_MUSIC_APP_ID` is gone; MusicKit never read it.
+- `ALLOWED_ORIGIN` entries are normalized. If none is usable, no Apple token is issued.
+- Per-client rate limits ignore `X-Real-IP`.
+- `GET /api/health` answers 503 when the pages cannot be served.
+- Node.js 22.13 or later is required. Next.js is at 16.5.
+
+### Fixed
+
+- After an import error, the next click on the import button was lost.
+- Titles such as "50 ft. Queenie" were cut before the search.
+- Unreachable Apple Music no longer blocks the matching step.
+
+### Earlier in this version
+
 - When `ALLOWED_ORIGIN` is set, the Apple developer token carries those origins
   in its `origin` claim, so Apple accepts the token only from them.
 - The Apple developer token is signed with Node's built-in crypto; `jose` is now
@@ -30,8 +60,8 @@ Current root-package version: `0.3.0-alpha.1`, untagged and unpublished.
 - With `TRUST_PROXY=1`, per-client rate limiting keys on the last
   `X-Forwarded-For` entry, the one the trusted proxy appends, instead of the
   first, client-supplied one. This assumes exactly one trusted proxy hop.
-- Browser import history in the pre-v3 formats is no longer migrated; clearing
-  history still removes the old keys.
+- Browser import history in the pre-v3 formats is no longer migrated; the old keys
+  are removed when the app loads.
 - Redesigned the web app and static demo around one taped-down setlist sheet.
 - The matching stage shows why automatic matching or a manual search failed,
   after "Details:", and logs the reason to the browser console.
@@ -59,8 +89,6 @@ Current root-package version: `0.3.0-alpha.1`, untagged and unpublished.
 - Updated the web application to Next.js 16 and React 19.
 - Replaced the removed demo route with a static workflow demo using bundled sample data.
 - Browser import history now retains only user-entered URLs or IDs and parsed IDs.
-  Legacy upstream artist, venue, date, and song metadata is discarded during
-  migration.
 - Setlist requests now have a 10 second total upstream deadline, coalesce identical
   in-flight IDs, validate the minimum response shape, and keep bounded 429 retry.
 - API routes return structured error codes and apply documented rate-limit policy.

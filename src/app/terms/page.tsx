@@ -1,5 +1,8 @@
+import type { Metadata } from 'next';
 import { termsItems } from '@/content/legal';
 import { PRODUCT_NAME } from '@/content/brand';
+
+export const metadata: Metadata = { title: 'Terms of use' };
 
 export default function TermsPage() {
   return (

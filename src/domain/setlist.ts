@@ -50,20 +50,16 @@ const idPattern = /^[a-f0-9]{4,12}$/i;
 export function parseSetlistIdFromInput(input: string): string | null {
   const value = input.trim();
   if (!value) return null;
-  if (
-    !value.startsWith('http://') &&
-    !value.startsWith('https://') &&
-    !value.includes('setlist.fm')
-  )
+  const hasScheme = /^https?:\/\//i.test(value);
+  if (!hasScheme && !value.toLowerCase().includes('setlist.fm'))
     return idPattern.test(value) ? value : null;
   try {
-    const url = new URL(value.startsWith('http') ? value : `https://${value}`);
-    if (!['setlist.fm', 'www.setlist.fm'].includes(url.hostname.toLowerCase())) return null;
-    const last = url.pathname
-      .split('/')
-      .filter(Boolean)
-      .pop()
-      ?.replace(/\.html$/i, '');
+    const url = new URL(hasScheme ? value : `https://${value}`);
+    if (!['setlist.fm', 'www.setlist.fm'].includes(url.hostname)) return null;
+    const segments = url.pathname.split('/').filter(Boolean);
+    // Artist and venue pages end in an ID of their own, which names no setlist.
+    if (segments.length > 1 && segments[0]?.toLowerCase() !== 'setlist') return null;
+    const last = segments.pop()?.replace(/\.html$/i, '');
     const id = last?.split('-').pop() ?? '';
     return idPattern.test(id) ? id : null;
   } catch {
@@ -84,9 +80,19 @@ export function flattenSetlistToEntries(setlist: Setlist): SetlistEntry[] {
     }
   return entries;
 }
+const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+/** setlist.fm sends dd-MM-yyyy, which reads as another day in some countries. */
+export function formatEventDate(value: string | undefined): string | undefined {
+  const [, day, month, year] = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value ?? '') ?? [];
+  const monthName = months[Number(month) - 1];
+  return monthName && Number(day) >= 1 && Number(day) <= 31
+    ? `${Number(day)} ${monthName} ${year}`
+    : value;
+}
 export const buildPlaylistName = (setlist: Setlist): string =>
-  ['Setlist', setlist.artist, setlist.eventDate].filter((value) => value?.trim()).join(' – ') ||
-  'Setlist';
+  ['Setlist', setlist.artist, formatEventDate(setlist.eventDate)]
+    .filter((value) => value?.trim())
+    .join(' – ') || 'Setlist';
 export function getSetlistSignature(setlist: Setlist): string {
   const artist = text(setlist.artist) ?? '';
   return [

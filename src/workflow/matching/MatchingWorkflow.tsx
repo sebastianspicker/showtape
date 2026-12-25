@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Setlist } from '@/domain/setlist';
 import { isValidAppleMusicTrack } from '@/client/music/types';
 import { MatchingLedger } from './MatchingLedger';
@@ -47,8 +47,26 @@ export function MatchingWorkflow({
   useEffect(() => {
     onMatchesChange?.(matches);
   }, [matches, onMatchesChange]);
+  const sectionRef = useRef<HTMLElement>(null);
+  const showNextOpenSong = () => {
+    const buttons = [
+      ...(sectionRef.current?.querySelectorAll<HTMLButtonElement>(
+        '.matching-row--unmatched .matching-row-actions button:first-child'
+      ) ?? []),
+    ];
+    // After the last visited open song, or from the top again.
+    const next =
+      buttons.find(
+        (button) =>
+          lastOpenRef.current &&
+          lastOpenRef.current.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING
+      ) ?? buttons[0];
+    lastOpenRef.current = next ?? null;
+    next?.focus();
+  };
+  const lastOpenRef = useRef<HTMLButtonElement | null>(null);
   return (
-    <section aria-label="Match tracks" className="matching-section">
+    <section ref={sectionRef} aria-label="Match tracks" className="matching-section">
       <MatchingLedger
         matches={matches}
         setlistArtist={setlist.artist}
@@ -72,6 +90,7 @@ export function MatchingWorkflow({
         settledCount={settledCount}
         isSettled={isSettled}
         canProceed={canProceed}
+        onNextOpen={showNextOpenSong}
         onProceed={() => {
           onProceedToCreatePlaylist(matches);
         }}

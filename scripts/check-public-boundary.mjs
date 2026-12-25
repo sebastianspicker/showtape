@@ -1,17 +1,10 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { lstatSync, readFileSync, readlinkSync } from 'node:fs';
 
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])
   .toString('utf8')
   .split('\0')
-  .filter(Boolean)
-  .filter((file) => {
-    try {
-      return statSync(file).isFile();
-    } catch {
-      return false;
-    }
-  });
+  .filter(Boolean);
 
 const forbiddenPaths = [
   /(^|\/)\.DS_Store$/,
@@ -25,7 +18,9 @@ const forbiddenPaths = [
   /(^|\/)(?:\.agent|\.agents|\.ai|\.claude|\.codacy|\.codex|\.codegraph|\.cursor|\.impeccable|\.kilo|\.prompts|\.serena)(?:\/|$)/,
   /^(?:agent-prompts|ai-prompts|prompt|prompts)(?:\/|$)/i,
   /^\.github\/(?:copilot-instructions\.md|prompts(?:\/|$))/i,
-  /(^|\/)(?:CLAUDE|CODEX|GEMINI)\.md$/i,
+  /(^|\/)(?:AGENTS|CLAUDE|CODEX|GEMINI)\.md$/i,
+  /^(?:tests|reports)\//,
+  /^report\.json$/,
   /^(?:agent-instructions|instructions-for-agent)\.[^/]+$/i,
   /^(?:agent-(?:context|memory|notes|output|report)|AI_(?:AUDIT|NOTES|REPORT|SUMMARY))[^/]*$/i,
   /^(?:scratchpad|worklog|devlog)[^/]*$/i,
@@ -43,6 +38,14 @@ const documentedPrivateKeyPlaceholder = new RegExp(
   `^APPLE_PRIVATE_KEY="${privateKeyHeader}\\\\n\\.\\.\\.\\\\n-----END PRIVATE KEY-----"$`,
   'm'
 );
+
+/** A link is published as its target text, so that text is what gets checked. */
+function publishedContent(file) {
+  const status = lstatSync(file);
+  if (status.isSymbolicLink()) return readlinkSync(file);
+  return status.isFile() ? readFileSync(file, 'utf8') : '';
+}
+
 const absoluteHomePath = /(?:\/Users\/|\/home\/)[A-Za-z0-9._-]+\//;
 const staleRepositorySlug = /sebastianspicker\/setlist-to-playlist/i;
 const actionReference = /^\s*(?:-\s*)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gm;
@@ -51,15 +54,16 @@ const immutableActionVersion = /^[0-9a-f]{40}$/i;
 for (const file of files) {
   let content;
   try {
-    content = readFileSync(file, 'utf8');
-  } catch {
+    content = publishedContent(file);
+  } catch (error) {
+    // A file deleted in the working tree has no content to publish; anything else is unchecked.
+    if (error.code !== 'ENOENT') contentFindings.push(`${file}: could not be read (${error.code})`);
     continue;
   }
 
-  if (
-    privateKeyMarker.test(content) &&
-    (file !== '.env.example' || !documentedPrivateKeyPlaceholder.test(content))
-  ) {
+  const withoutPlaceholder =
+    file === '.env.example' ? content.replace(documentedPrivateKeyPlaceholder, '') : content;
+  if (privateKeyMarker.test(withoutPlaceholder)) {
     contentFindings.push(`${file}: private-key marker`);
   }
   if (absoluteHomePath.test(content)) contentFindings.push(`${file}: absolute home path`);

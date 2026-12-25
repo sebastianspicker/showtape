@@ -81,31 +81,18 @@ export function createInMemoryRateLimiter(
 }
 
 /**
- * Extract a client identifier from request headers for rate limiting.
+ * The client address for rate limiting, or null when it cannot be trusted.
  *
- * Important: This relies on `X-Forwarded-For` and `X-Real-IP` headers,
- * which are only trustworthy when the application sits behind a trusted
- * reverse proxy (for example Traefik, nginx, or Caddy) that sets these headers.
- * Without a trusted proxy, clients can spoof these headers to bypass rate limits.
- * If no trusted fallback is provided, direct deployments skip per-client limiting
- * instead of collapsing every caller into one shared bucket.
+ * Only a trusted reverse proxy that appends to or overwrites `X-Forwarded-For` makes this safe:
+ * without one, clients choose the value themselves, so per-client limiting stays off rather than
+ * collapsing every caller into one bucket. `X-Real-IP` is ignored, because Next.js always fills in
+ * `X-Forwarded-For` and a proxy that does not set `X-Real-IP` passes a client's own value through.
  */
-export function extractClientKeyFromHeaders(
-  headers: Headers,
-  fallback: string | null = null
-): string | null {
-  if (!trustProxy()) {
-    return fallback;
-  }
-
-  const xff = headers.get('x-forwarded-for');
-  if (xff) {
-    // The trusted proxy appends the address it saw; earlier entries are client-supplied.
-    // shortcut: assumes exactly one trusted proxy hop; read further left once a CDN sits in front.
-    const last = xff.split(',').at(-1)?.trim();
-    if (last) return last;
-  }
-  return headers.get('x-real-ip') ?? fallback;
+export function extractClientKeyFromHeaders(headers: Headers): string | null {
+  if (!trustProxy()) return null;
+  // The trusted proxy appends the address it saw; earlier entries are client-supplied.
+  // shortcut: assumes exactly one trusted proxy hop; read further left once a CDN sits in front.
+  return headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() || null;
 }
 
 export function rateLimitHeaders(limit: RateLimitResult | null): Record<string, string> {

@@ -8,7 +8,7 @@ interface ImportFormProps {
   displayedError: string | null;
   inputRef: RefObject<HTMLInputElement | null>;
   onSubmit: (event: FormEvent) => void;
-  onValidateInput: () => boolean;
+  inputInvalid: boolean;
   onCancelLoad: () => void;
 }
 
@@ -18,7 +18,7 @@ function SetlistInput({
   loading,
   displayedError,
   inputRef,
-  onValidateInput,
+  inputInvalid,
 }: Omit<ImportFormProps, 'onSubmit' | 'onCancelLoad'>) {
   return (
     <div className="import-input-wrap">
@@ -34,19 +34,23 @@ function SetlistInput({
         onChange={(event) => {
           setInputValue(event.target.value);
         }}
-        onBlur={() => {
-          if (inputValue.trim()) onValidateInput();
-        }}
         placeholder="setlist.fm URL or 63de4613"
         disabled={loading}
-        aria-invalid={Boolean(displayedError)}
-        aria-describedby={displayedError ? 'setlist-error' : 'setlist-hint'}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        inputMode="url"
+        enterKeyHint="go"
+        aria-invalid={inputInvalid}
+        aria-describedby={displayedError ? 'setlist-error setlist-hint' : 'setlist-hint'}
       />
-      {!displayedError ? (
-        <p id="setlist-hint" className="input-hint">
-          Example ID: <code>63de4613</code>
-        </p>
-      ) : null}
+      <p id="setlist-hint" className="input-hint">
+        Open the concert on{' '}
+        <a href="https://www.setlist.fm/" target="_blank" rel="noopener">
+          setlist.fm
+        </a>{' '}
+        and copy its address, or use an ID such as <code>63de4613</code>.
+      </p>
     </div>
   );
 }

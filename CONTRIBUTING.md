@@ -11,7 +11,7 @@ Repository conventions and layer rules are summarized in
 
 ## Development setup
 
-Use Node.js 20.9 or later and run commands from the repository root. Node 25+
+Use Node.js 22.13 or later and run commands from the repository root. Node 25+
 no longer ships Corepack; there, replace `corepack pnpm@9.15.3` with
 `npx pnpm@9.15.3`.
 
@@ -28,7 +28,8 @@ import, browser accessibility work, and Apple Music operations do.
 
 - Keep each change focused.
 - Preserve unrelated worktree changes.
-- Add tests for behavior changes and regression fixes.
+- Describe how you checked behavior changes and regression fixes. The maintainer's
+  test suites are not part of this repository.
 - Do not change public behavior only to satisfy an implementation-specific
   assertion.
 - Keep credentials and user data out of source, sample data, screenshots, and logs.

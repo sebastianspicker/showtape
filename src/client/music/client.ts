@@ -2,9 +2,6 @@ import { PRODUCT_NAME } from '@/content/brand';
 import { fetchDeveloperToken, isTokenValid } from './token';
 import type { MusicKitGlobal, MusicKitInstance } from './types';
 
-/** Apple Music app ID for MusicKit; Next inlines only this literal `process.env` expression. */
-const APPLE_MUSIC_APP_ID = process.env.NEXT_PUBLIC_APPLE_MUSIC_APP_ID ?? '';
-
 const MUSICKIT_SCRIPT_URL = 'https://js-cdn.music.apple.com/musickit/v3/musickit.js';
 const MUSICKIT_LOAD_TIMEOUT_MS = 10_000;
 const MUSICKIT_GLOBAL_POLL_MS = 50;
@@ -78,7 +75,7 @@ let configuredInstance: MusicKitInstance | null = null;
 let initPromise: Promise<MusicKitInstance> | null = null;
 
 /**
- * Configure MusicKit with Developer Token and app ID.
+ * Configure MusicKit with the developer token.
  * Promise-based singleton to prevent concurrent init races.
  */
 export async function initMusicKit(): Promise<MusicKitInstance> {
@@ -94,17 +91,11 @@ export async function initMusicKit(): Promise<MusicKitInstance> {
 
   initPromise = (async () => {
     try {
-      if (!APPLE_MUSIC_APP_ID || APPLE_MUSIC_APP_ID.trim() === '') {
-        throw new Error(
-          'NEXT_PUBLIC_APPLE_MUSIC_APP_ID is required for MusicKit. Set it in your environment (see .env.example).'
-        );
-      }
       const token = await fetchDeveloperToken();
       const MusicKit = await loadMusicKitScript();
       const configureResult = MusicKit.configure({
         developerToken: token,
         app: { name: PRODUCT_NAME, build: '1' },
-        appId: APPLE_MUSIC_APP_ID,
       });
       if (configureResult && typeof (configureResult as Promise<unknown>).then === 'function') {
         await (configureResult as Promise<MusicKitInstance>);
@@ -126,14 +117,11 @@ export async function authorizeMusicKit(): Promise<string> {
 }
 
 export async function isMusicKitAuthorized(): Promise<boolean> {
-  try {
-    const music = await initMusicKit();
-    return music.isAuthorized === true;
-  } catch (err) {
-    console.warn(
-      'MusicKit authorization check failed during initialization:',
-      err instanceof Error ? err.message : 'Unknown error'
-    );
-    return false;
-  }
+  // An initialization failure is thrown, not reported as "signed out": connecting cannot fix it.
+  return (await initMusicKit()).isAuthorized === true;
+}
+
+/** Forget the Apple Music sign-in that MusicKit keeps in this browser. */
+export async function disconnectMusicKit(): Promise<void> {
+  await (await initMusicKit()).unauthorize();
 }

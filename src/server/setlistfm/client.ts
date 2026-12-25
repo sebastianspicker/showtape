@@ -58,6 +58,14 @@ const upstreamAdmissionFailure = (): FetchSetlistFailure | null => {
       )
     : null;
 };
+/** What a visitor can act on; the status itself travels separately. */
+const rejectionMessage = (status: number): string => {
+  if (status === 404) return 'No setlist found for this URL or ID. Check it on setlist.fm.';
+  if (status === 429) return 'setlist.fm is receiving too many requests.';
+  return status >= 500
+    ? `setlist.fm returned HTTP ${status}.`
+    : 'setlist.fm could not process this setlist.';
+};
 const responseResult = async (
   response: Response,
   expectedId: string,
@@ -67,8 +75,7 @@ const responseResult = async (
   try {
     const body = await readTextWithinLimit(response, maxResponseBytes);
     if (body === null) result = failure(502, 'setlist.fm response was too large.');
-    else if (!response.ok)
-      result = failure(response.status, `setlist.fm returned HTTP ${response.status}.`);
+    else if (!response.ok) result = failure(response.status, rejectionMessage(response.status));
     else {
       const parsed = JSON.parse(body) as unknown;
       const setlist = mapSetlistFmResponse(parsed, expectedId);
@@ -118,6 +125,12 @@ const wait = (delay: number, signal: AbortSignal) =>
     const timer = setTimeout(() => done(true), delay);
     signal.addEventListener('abort', abort, { once: true });
   });
+/** Name and code only: the message of an invalid header value contains the API key itself. */
+const connectionFailureReason = (error: unknown): string => {
+  if (!(error instanceof Error)) return 'unknown';
+  const code = (error.cause as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? `${error.name} ${code}` : error.name;
+};
 export async function fetchUncachedSetlist(
   id: string,
   apiKey: string,
@@ -139,10 +152,12 @@ export async function fetchUncachedSetlist(
           response.status >= 300 && response.status < 400
             ? { kind: 'failure', error: failure(502, 'Invalid setlist.fm upstream redirect.') }
             : await responseResult(response, id, controller.signal);
-      } catch {
-        result = controller.signal.aborted
-          ? timeoutFailure()
-          : { kind: 'failure', error: failure(502, 'Unable to reach setlist.fm.') };
+      } catch (error) {
+        if (controller.signal.aborted) result = timeoutFailure();
+        else {
+          console.error('setlist.fm connection failed:', connectionFailureReason(error));
+          result = { kind: 'failure', error: failure(502, 'Unable to reach setlist.fm.') };
+        }
       }
       if (result.kind === 'success') {
         cacheResult(result.setlist);

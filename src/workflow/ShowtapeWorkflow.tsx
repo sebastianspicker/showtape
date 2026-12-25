@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { ImportStep } from './import/ImportStep';
 import { PreviewStep } from './import/PreviewStep';
 import { useSetlistImport } from './import/useSetlistImport';
@@ -12,10 +13,27 @@ export function ShowtapeWorkflow() {
   const journey = useJourney();
   const importer = useSetlistImport({
     onLoaded: journey.previewImported,
+    onShowImport: journey.showImport,
     onRestart: journey.restart,
   });
   const { setlist } = importer;
-  const { step, headingRef, matchDraft: draft } = journey;
+  const { headingRef, matchDraft: draft } = journey;
+  // Browser history can name a step whose data is gone, for example after a reload.
+  const step = !setlist
+    ? 'import'
+    : journey.step === 'export' && !draft
+      ? 'matching'
+      : journey.step;
+
+  const { step: journeyStep, correctStep } = journey;
+  useEffect(() => {
+    if (step !== journeyStep) correctStep(step);
+  }, [correctStep, journeyStep, step]);
+  // An import still loading must not take over once the user has moved on.
+  const { abortLoad } = importer;
+  useEffect(() => {
+    if (step !== 'import') abortLoad();
+  }, [abortLoad, step]);
 
   const renderStep = () => {
     const importStep = <ImportStep importer={importer} headingRef={headingRef} />;
@@ -42,13 +60,16 @@ export function ShowtapeWorkflow() {
         />
       );
     }
-    if (!draft) return importStep;
+    if (!draft) return null;
     return (
       <ExportStep
         setlist={setlist}
         matchRows={draft}
         headingRef={headingRef}
         onBack={journey.showMatching}
+        options={journey.exportOptions}
+        onOptionsChange={journey.saveExportOptions}
+        onActivityChange={journey.setExportActivity}
         onStartAnother={importer.reset}
       />
     );

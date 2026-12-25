@@ -1,20 +1,23 @@
-import { lazy, Suspense, type RefObject } from 'react';
+import type { RefObject } from 'react';
 import type { Setlist } from '@/domain/setlist';
+import { deferred } from '@/ui/deferred';
 import { SetlistAttribution } from '@/ui/SetlistAttribution';
-import { StepHeader } from '@/workflow/journey';
+import { StepHeader, type ExportActivity, type ExportOptions } from '@/workflow/journey';
 import type { MatchRow } from '@/workflow/matching/model';
 
 // Loaded on demand so MusicKit stays out of the first-load bundle.
-const PlaylistExportWorkflow = lazy(() =>
-  import('@/workflow/playlist/PlaylistExportWorkflow').then((module) => ({
-    default: module.PlaylistExportWorkflow,
-  }))
+const PlaylistExportWorkflow = deferred(
+  () => import('./PlaylistExportWorkflow').then((module) => module.PlaylistExportWorkflow),
+  'Loading playlist export…'
 );
 
 export interface ExportStepProps {
   setlist: Setlist;
   matchRows: MatchRow[];
   headingRef: RefObject<HTMLElement | null>;
+  options: ExportOptions;
+  onOptionsChange: (options: ExportOptions) => void;
+  onActivityChange: (activity: ExportActivity) => void;
   onBack: () => void;
   onStartAnother: () => void;
 }
@@ -23,24 +26,29 @@ export function ExportStep({
   setlist,
   matchRows,
   headingRef,
+  options,
+  onOptionsChange,
+  onActivityChange,
   onBack,
   onStartAnother,
 }: ExportStepProps) {
+  const count = matchRows.filter((row) => row.appleTrack).length;
   return (
     <section className="workflow-section export-section" aria-label="Export playlist">
       <StepHeader
         title="Save to Apple Music"
-        context={`${setlist.artist} · ${matchRows.filter((row) => row.appleTrack).length} songs selected`}
+        context={`${setlist.artist} · ${count} ${count === 1 ? 'song' : 'songs'} selected`}
         headingRef={headingRef}
       />
-      <Suspense fallback={<p role="status">Loading playlist export…</p>}>
-        <PlaylistExportWorkflow
-          setlist={setlist}
-          matchRows={matchRows}
-          onBack={onBack}
-          onStartAnother={onStartAnother}
-        />
-      </Suspense>
+      <PlaylistExportWorkflow
+        setlist={setlist}
+        matchRows={matchRows}
+        options={options}
+        onOptionsChange={onOptionsChange}
+        onActivityChange={onActivityChange}
+        onBack={onBack}
+        onStartAnother={onStartAnother}
+      />
       <SetlistAttribution sourceUrl={setlist.sourceUrl} />
     </section>
   );
